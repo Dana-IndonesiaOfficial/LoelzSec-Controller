@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>LoelzSec Controller</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090b0e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#090b0e;--s1:#0f1318;--s2:#151b22;--ln:#212a34;--tx:#dce4ec;--mu:#728191;--ac:#00e676;--wn:#ffb300;--er:#ff5252;
+--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;--hd:"Chakra Petch",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
+.ms{font-family:"Material Symbols Rounded";font-weight:400;font-style:normal;font-size:22px;line-height:1;width:1em;height:1em;display:inline-block;overflow:hidden;white-space:nowrap;letter-spacing:normal;text-transform:none;font-feature-settings:"liga";font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24;user-select:none;flex:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.app{display:flex;flex-direction:column;min-height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
+
+/* header */
+.top{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--ln);background:var(--s1);position:sticky;top:0;z-index:900}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--hd);line-height:1}
+.logo{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--ac);color:var(--ac);border-radius:6px;background:rgba(0,230,118,.08)}
+.brand b{font-size:1.15rem;font-weight:700;letter-spacing:.04em;display:block}
+.brand span.sub{font-size:.68rem;color:var(--mu);letter-spacing:.32em;text-transform:uppercase;display:block;margin-top:4px}
+.spacer{flex:1}
+.chip{display:flex;align-items:center;gap:8px;border:1px solid var(--ln);border-radius:99px;padding:6px 12px;font-family:var(--mono);font-size:.74rem;color:var(--mu);background:var(--bg)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mu)}
+.chip[data-s=on]{color:var(--ac);border-color:rgba(0,230,118,.4)}.chip[data-s=on] .dot{background:var(--ac);box-shadow:0 0 0 0 var(--ac);animation:pl 2s infinite}
+.chip[data-s=wait]{color:var(--wn)}.chip[data-s=wait] .dot{background:var(--wn)}
+.chip[data-s=err]{color:var(--er)}.chip[data-s=err] .dot{background:var(--er)}
+@keyframes pl{70%{box-shadow:0 0 0 7px rgba(0,230,118,0)}100%{box-shadow:0 0 0 0 rgba(0,230,118,0)}}
+.ib{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--ln);background:var(--s2);border-radius:8px}
+.ib:hover{border-color:var(--ac);color:var(--ac)}
+
+/* layout */
+.main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+.mapbox{position:relative;min-height:320px;border-right:1px solid var(--ln)}
+#map{position:absolute;inset:0;background:#0b0e12}
+.mapbox::before,.mapbox::after{content:"";position:absolute;width:26px;height:26px;border:2px solid var(--ac);z-index:600;pointer-events:none;opacity:.8}
+.mapbox::before{left:12px;top:12px;border-right:0;border-bottom:0}
+.mapbox::after{right:12px;bottom:12px;border-left:0;border-top:0}
+.hud{position:absolute;left:24px;top:22px;z-index:650;background:rgba(9,11,14,.82);border:1px solid var(--ln);padding:8px 12px;border-radius:6px;backdrop-filter:blur(4px)}
+.lbl{display:block;font-size:.62rem;letter-spacing:.18em;color:var(--mu);font-family:var(--hd);text-transform:uppercase}
+.hud b{font-family:var(--mono);font-size:.85rem;font-weight:600}
+.fabs{position:absolute;right:20px;top:20px;z-index:650;display:flex;flex-direction:column;gap:8px}
+.fab{display:grid;place-items:center;width:42px;height:42px;border-radius:8px;border:1px solid var(--ln);background:rgba(15,19,24,.92);text-decoration:none;color:var(--tx)}
+.fab:hover{border-color:var(--ac);color:var(--ac)}
+.empty{position:absolute;inset:0;z-index:620;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;color:var(--mu);background:rgba(9,11,14,.72);font-family:var(--mono);font-size:.8rem;padding:20px;pointer-events:none}
+.empty .ms{font-size:42px;color:var(--ac);animation:bl 1.6s infinite}
+@keyframes bl{50%{opacity:.25}}
+.empty.gone{display:none}
+.mk{position:relative;width:22px;height:22px}
+.mk i{position:absolute;inset:4px;border-radius:50%;background:var(--ac);border:2px solid #04130a}
+.mk::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--ac);animation:rg 1.8s infinite}
+@keyframes rg{from{transform:scale(.5);opacity:1}to{transform:scale(1.5);opacity:0}}
+.leaflet-bar a,.leaflet-bar a:hover{background:var(--s1);color:var(--tx);border-color:var(--ln)}
+.leaflet-control-attribution{background:rgba(9,11,14,.75)!important;color:var(--mu)!important;font-size:10px}
+.leaflet-control-attribution a{color:var(--mu)!important}
+
+/* side */
+.side{overflow:auto;display:flex;flex-direction:column}
+.panel{padding:16px;border-bottom:1px solid var(--ln)}
+.panel h3{margin:0 0 12px;display:flex;align-items:center;gap:8px;font-family:var(--hd);font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:var(--mu);font-weight:600}
+.panel h3 .ms{font-size:18px;color:var(--ac)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--ln);border:1px solid var(--ln);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.kv div{background:var(--s1);padding:10px 12px}
+.kv b{display:block;font-family:var(--mono);font-size:.95rem;margin-top:3px;font-weight:600}
+.bat{display:flex;align-items:center;gap:12px}
+.segs{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+.segs i{height:14px;border-radius:2px;background:var(--s2);border:1px solid var(--ln)}
+.segs.ok i.on{background:var(--ac);border-color:var(--ac)}
+.segs.lo i.on{background:var(--wn);border-color:var(--wn)}
+.segs.cr i.on{background:var(--er);border-color:var(--er)}
+.bat b{font-family:var(--mono);min-width:64px;text-align:right}
+.cmds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cmd{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border:1px solid var(--ln);background:var(--s1);border-radius:8px;text-align:left;transition:.15s}
+.cmd .ms{font-size:26px;color:var(--ac)}
+.cmd b{font-family:var(--hd);font-size:.95rem;letter-spacing:.04em}
+.cmd small{color:var(--mu);font-size:.72rem;line-height:1.3}
+.cmd:hover{border-color:var(--ac);background:var(--s2)}
+.cmd:active{transform:scale(.97)}
+.cmd.warn .ms{color:var(--wn)}.cmd.warn:hover{border-color:var(--wn)}
+.cmd.mute .ms{color:var(--mu)}
+.field{margin-top:12px}
+.field label{display:block;font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mu);font-family:var(--hd);margin-bottom:6px}
+input{width:100%;padding:11px 12px;border:1px solid var(--ln);background:var(--bg);border-radius:8px;outline:0}
+input:focus{border-color:var(--ac)}
+.log{flex:1;min-height:160px}
+#log{font-family:var(--mono);font-size:.74rem;max-height:200px;overflow:auto;color:var(--mu);display:flex;flex-direction:column;gap:3px}
+#log .ln time{color:#4a5764;margin-right:8px}
+#log .ln.ok span{color:var(--ac)}#log .ln.er span{color:var(--er)}#log .ln.wn span{color:var(--wn)}
+.clr{margin-left:auto;border:0;background:none;color:var(--mu);display:grid;place-items:center;padding:0}
+.clr:hover{color:var(--tx)}
+
+/* dialog */
+dialog{border:1px solid var(--ln);background:var(--s1);color:var(--tx);border-radius:12px;padding:0;width:min(440px,calc(100% - 24px));max-height:90dvh}
+dialog::backdrop{background:rgba(0,0,0,.72)}
+.dh{display:flex;align-items:center;gap:10px;padding:16px;border-bottom:1px solid var(--ln);font-family:var(--hd);letter-spacing:.06em;font-weight:600}
+.dh .ms{color:var(--ac)}
+.db{padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border-radius:8px;border:1px solid var(--ln);background:var(--s2);font-weight:600}
+.btn.p{background:var(--ac);border-color:var(--ac);color:#03140a}
+.btn.d{color:var(--er)}
+.btn.w{width:100%}
+.note{font-size:.8rem;color:var(--mu);margin:8px 0 0;line-height:1.5}
+.sep{height:1px;background:var(--ln);margin:18px 0}
+.st{font-family:var(--mono);font-size:.78rem;color:var(--mu);margin-top:8px}
+.hide{display:none!important}
+
+/* lock overlay */
+#lock{position:fixed;inset:0;z-index:2000;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:30px;text-align:center}
+#lock.show{display:flex}
+#lock .ms{font-size:56px;color:var(--er)}
+#lock h2{margin:0;font-family:var(--hd)}
+#lock input{max-width:260px;text-align:center}
+
+/* responsive */
+@media (max-width:900px){
+  .main{grid-template-columns:1fr;display:flex;flex-direction:column}
+  .mapbox{height:48dvh;min-height:300px;flex:none;border-right:0;border-bottom:1px solid var(--ln)}
+  .side{overflow:visible}
+  .brand span.sub{letter-spacing:.2em}
+}
+@media (max-width:420px){.chip span{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hud{left:20px;top:18px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+  <div class="brand">
+    <div class="logo"><span class="ms">shield_lock</span></div>
+    <div><b>LoelzSec</b><span class="sub">Controller</span></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="chip" id="chip" data-s="off"><i class="dot"></i><span id="chipT">Terputus</span></div>
+  <button class="ib" id="openLink" type="button" aria-label="Koneksi"><span class="ms">vpn_key</span></button>
+</header>
+
+<main class="main">
+  <section class="mapbox">
+    <div id="map"></div>
+    <div class="hud"><span class="lbl">Koordinat</span><b id="coord">--, --</b></div>
+    <div class="fabs">
+      <button class="fab" id="fCenter" type="button" aria-label="Pusatkan peta"><span class="ms">my_location</span></button>
+      <button class="fab" id="fCopy" type="button" aria-label="Salin koordinat"><span class="ms">content_copy</span></button>
+      <a class="fab" id="fGm" target="_blank" rel="noopener" aria-label="Buka di Google Maps"><span class="ms">open_in_new</span></a>
+    </div>
+    <div class="empty" id="empty"><span class="ms">sensors</span>Menunggu sinyal perangkat…</div>
+  </section>
+
+  <aside class="side">
+    <div class="panel">
+      <h3><span class="ms">monitoring</span>Telemetri</h3>
+      <div class="kv">
+        <div><span class="lbl">Status</span><b id="sOn">OFFLINE</b></div>
+        <div><span class="lbl">Akurasi</span><b id="sAcc">--</b></div>
+        <div style="grid-column:1/-1"><span class="lbl">Update terakhir</span><b id="sTs">--</b></div>
+      </div>
+      <div class="bat">
+        <span class="ms" id="bIc">battery_full</span>
+        <div class="segs ok" id="segs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <b id="sBat">--</b>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="ms">terminal</span>Perintah</h3>
+      <div class="cmds">
+        <button class="cmd" id="bLoc" type="button"><span class="ms">my_location</span><b>Lacak</b><small>Minta posisi terbaru</small></button>
+        <button class="cmd" id="bRing" type="button"><span class="ms">notifications_active</span><b>Bunyikan</b><small>Alarm keras 5 menit</small></button>
+        <button class="cmd mute" id="bStop" type="button"><span class="ms">notifications_off</span><b>Hentikan</b><small>Matikan alarm</small></button>
+        <button class="cmd warn" id="bLock" type="button"><span class="ms">lock</span><b>Kunci</b><small>Kunci layar + pesan</small></button>
+      </div>
+      <div class="field">
+        <label for="msg">Pesan layar kunci</label>
+        <input id="msg" placeholder="HP hilang. Hubungi 08xxxxxxxxxx" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="panel log">
+      <h3><span class="ms">receipt_long</span>Log<button class="clr" id="clr" type="button" aria-label="Bersihkan log"><span class="ms">delete_sweep</span></button></h3>
+      <div id="log"></div>
+    </div>
+  </aside>
+</main>
+</div>
+
+<dialog id="dlg">
+  <div class="dh"><span class="ms">vpn_key</span>Koneksi</div>
+  <div class="db">
+    <div class="field" style="margin-top:0">
+      <label for="code">Kode rahasia</label>
+      <input id="code" type="password" autocomplete="off" placeholder="minimal 8 karakter">
+    </div>
+    <p class="note">Sama dengan kode di app LZ Finder. Kode ini menjadi alamat saluran pribadi, jadi pakai yang panjang dan acak.</p>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn p w" id="goC" type="button"><span class="ms">link</span>Hubungkan</button>
+      <button class="btn" id="dClose" type="button">Tutup</button>
+    </div>
+    <div class="sep"></div>
+    <div class="lbl" style="margin-bottom:8px">Mode HP ini (web, cadangan)</div>
+    <button class="btn w" id="goD" type="button"><span class="ms">smartphone</span>Jadikan perangkat ini yang dilacak</button>
+    <div class="st" id="pD">nonaktif</div>
+    <div class="st">Lokasi: <span id="dLoc">--</span> · Baterai: <span id="dBat">--</span></div>
+    <button class="btn d w hide" id="dStop" type="button" style="margin-top:10px"><span class="ms">notifications_off</span>Hentikan bunyi</button>
+    <p class="note">Hanya jalan selama tab ini terbuka. Untuk pelacakan penuh, pakai app Android.</p>
+  </div>
+</dialog>
+
+<div id="lock">
+  <span class="ms">lock</span>
+  <h2>Perangkat terkunci</h2>
+  <div id="lockMsg" style="font-size:1.1rem"></div>
+  <input id="unl" type="password" placeholder="Kode rahasia">
+  <button class="btn p" id="unlBtn" type="button">Buka</button>
+  <div id="unlErr" style="color:var(--er)"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.4/mqtt.min.js"></script>
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+var st={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+var client,base,role,map,marker,circle,seen=0,first=true,lastLL=null;
+var actx,ringT,ringOff,pos=null,bat=null,tick;
+$('#code').value=st.get('fh_code')||'';
+
+function log(m,c){
+  var l=$('#log'),d=document.createElement('div'),t=document.createElement('time'),s=document.createElement('span');
+  d.className='ln '+(c||'');t.textContent=new Date().toLocaleTimeString('id-ID');s.textContent=m;
+  d.appendChild(t);d.appendChild(s);l.appendChild(d);
+  while(l.children.length>80)l.removeChild(l.firstChild);
+  l.scrollTop=l.scrollHeight;
+}
+function chip(s,t){$('#chip').dataset.s=s;$('#chipT').textContent=t}
+$('#clr').onclick=function(){$('#log').textContent=''};
+
+/* peta */
+function initMap(){
+  map=L.map('map',{zoomControl:false}).setView([-2.5,118],4);
+  L.control.zoom({position:'bottomleft'}).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
+  window.addEventListener('resize',function(){map.invalidateSize()});
+  setTimeout(function(){map.invalidateSize()},250);
+}
+var icon=function(){return L.divIcon({className:'',html:'<div class="mk"><i></i></div>',iconSize:[22,22],iconAnchor:[11,11]})};
+
+/* koneksi MQTT */
+async function connect(r,setS){
+  var code=$('#code').value.trim();
+  if(code.length<8){setS('err','Kode min. 8 karakter');return}
+  if(typeof mqtt==='undefined'||!(window.crypto&&crypto.subtle)){setS('err','Butuh HTTPS');log('Butuh HTTPS dan library MQTT','er');return}
+  st.set('fh_code',code);
+  var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+  base='findhub-lz/'+Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0')}).join('').slice(0,24);
+  role=r;setS('wait','Menghubungkan');log('Menghubungkan ke saluran…');
+  if(client)client.end(true);
+  client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+  client.on('connect',function(){
+    client.subscribe(base+(r==='control'?'/s':'/c'));
+    setS('on','Terhubung');log('Terhubung','ok');
+    if(r==='control')send({t:'cmd',c:'locate'},true);
+  });
+  client.on('close',function(){setS('off','Terputus')});
+  client.on('error',function(){setS('err','Error');log('Koneksi bermasalah','er')});
+  client.on('message',function(t,m){try{onMsg(JSON.parse(m.toString()))}catch(e){}});
+}
+function send(o,quiet){
+  if(!client||!client.connected){log('Belum terhubung','er');return false}
+  o.from=role;client.publish(base+(role==='control'?'/c':'/s'),JSON.stringify(o));
+  return true;
+}
+function onMsg(d){
+  if(!d||d.from===role)return;
+  if(role==='control'&&d.t==='status')status(d);
+  if(role==='device'&&d.t==='cmd')cmd(d);
+}
+
+/* kontrol */
+function status(d){
+  seen=Date.now();
+  if(d.lat!=null){
+    var ll=[d.lat,d.lng];lastLL=ll;
+    if(!marker){marker=L.marker(ll,{icon:icon()}).addTo(map);circle=L.circle(ll,{radius:d.acc||30,color:'#00e676',weight:1,fillOpacity:.08}).addTo(map)}
+    else{marker.setLatLng(ll);circle.setLatLng(ll);circle.setRadius(d.acc||30)}
+    if(first){map.setView(ll,16);first=false}
+    $('#empty').classList.add('gone');
+    $('#coord').textContent=d.lat.toFixed(5)+', '+d.lng.toFixed(5);
+    $('#sAcc').textContent=Math.round(d.acc||0)+' m';
+    $('#fGm').href='https://www.google.com/maps?q='+d.lat+','+d.lng;
+  }
+  setBat(d.bat,d.chg);
+  $('#sTs').textContent=new Date(d.ts).toLocaleString('id-ID');
+  online();
+  log('Data perangkat diterima','ok');
+}
+function setBat(v,chg){
+  var ok=v!=null&&v>=0,n=ok?Math.round(v/10):0,segs=$('#segs');
+  segs.className='segs '+(!ok||v>30?'ok':v>15?'lo':'cr');
+  Array.prototype.forEach.call(segs.children,function(e,i){e.classList.toggle('on',i<n)});
+  $('#sBat').textContent=ok?v+'%':'--';
+  $('#bIc').textContent=chg?'battery_charging_full':'battery_full';
+}
+function online(){
+  var on=seen>0&&Date.now()-seen<45000,e=$('#sOn');
+  e.textContent=on?'ONLINE':'OFFLINE';e.style.color=on?'var(--ac)':'var(--mu)';
+}
+setInterval(online,5000);
+
+function cmdBtn(id,c,txt,extra){$(id).onclick=function(){var o={t:'cmd',c:c};if(extra)o.msg=extra();if(send(o))log(txt,'wn')}}
+cmdBtn('#bLoc','locate','Permintaan lokasi dikirim');
+cmdBtn('#bRing','ring','Perintah bunyikan dikirim');
+cmdBtn('#bStop','stop','Perintah hentikan dikirim');
+cmdBtn('#bLock','lock','Perintah kunci dikirim',function(){return $('#msg').value.trim()||'HP ini hilang. Mohon kembalikan.'});
+
+$('#fCenter').onclick=function(){if(lastLL)map.setView(lastLL,17);else log('Belum ada lokasi','wn')};
+$('#fCopy').onclick=function(){
+  if(!lastLL){log('Belum ada lokasi','wn');return}
+  try{navigator.clipboard.writeText(lastLL[0]+', '+lastLL[1]).then(function(){log('Koordinat disalin','ok')})}catch(e){log('Gagal menyalin','er')}
+};
+$('#fGm').addEventListener('click',function(e){if(!lastLL)e.preventDefault()});
+
+/* dialog */
+var dlg=$('#dlg');
+$('#openLink').onclick=function(){dlg.showModal()};
+$('#dClose').onclick=function(){dlg.close()};
+$('#goC').onclick=function(){connect('control',chip);dlg.close()};
+
+/* mode perangkat web (cadangan) */
+function pS(s,t){$('#pD').textContent=t}
+$('#goD').onclick=function(){
+  connect('device',pS);
+  try{actx=new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  if(navigator.geolocation){
+    navigator.geolocation.watchPosition(function(p){pos=p.coords;$('#dLoc').textContent=pos.latitude.toFixed(4)+', '+pos.longitude.toFixed(4);push()},
+      function(){$('#dLoc').textContent='ditolak'},{enableHighAccuracy:true,maximumAge:5000});
+  }
+  if(navigator.getBattery){navigator.getBattery().then(function(b){bat=b;$('#dBat').textContent=Math.round(b.level*100)+'%';b.addEventListener('levelchange',push)})}
+  else{$('#dBat').textContent='n/a'}
+  clearInterval(tick);tick=setInterval(push,15000);
+};
+function push(){send({t:'status',lat:pos?pos.latitude:null,lng:pos?pos.longitude:null,acc:pos?pos.accuracy:null,bat:bat?Math.round(bat.level*100):null,chg:bat?bat.charging:false,ts:Date.now()},true)}
+function cmd(d){
+  if(d.c==='locate')push();
+  if(d.c==='ring')ring();
+  if(d.c==='stop')stopRing();
+  if(d.c==='lock'){$('#lockMsg').textContent=d.msg||'';$('#lock').classList.add('show')}
+  if(d.c==='unlock')$('#lock').classList.remove('show');
+}
+function beep(f){if(!actx)return;var o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=f;g.gain.value=1;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.3)}
+function ring(){stopRing();var n=0;if(actx)actx.resume();$('#dStop').classList.remove('hide');
+  ringT=setInterval(function(){beep(n++%2?660:880);if(navigator.vibrate)navigator.vibrate(300)},400);ringOff=setTimeout(stopRing,300000)}
+function stopRing(){clearInterval(ringT);clearTimeout(ringOff);$('#dStop').classList.add('hide')}
+$('#dStop').onclick=stopRing;
+$('#unlBtn').onclick=function(){
+  if($('#unl').value===$('#code').value.trim()){$('#lock').classList.remove('show');$('#unl').value='';$('#unlErr').textContent=''}
+  else $('#unlErr').textContent='Kode salah';
+};
+
+/* start */
+initMap();
+log('LoelzSec Controller siap');
+if(($('#code').value||'').length>=8)connect('control',chip);else dlg.showModal();
+})();
+</script>
+</body>
+</html>
