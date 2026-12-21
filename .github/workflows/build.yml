@@ -61,6 +61,8 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
@@ -151,6 +153,8 @@ jobs:
           import android.content.IntentFilter
           import android.content.pm.PackageManager
           import android.content.pm.ServiceInfo
+          import android.hardware.camera2.CameraCharacteristics
+          import android.hardware.camera2.CameraManager
           import android.graphics.Color
           import android.graphics.Typeface
           import android.graphics.drawable.GradientDrawable
@@ -161,6 +165,8 @@ jobs:
           import android.media.AudioManager
           import android.media.MediaPlayer
           import android.media.RingtoneManager
+          import android.net.ConnectivityManager
+          import android.net.NetworkCapabilities
           import android.net.Uri
           import android.os.BatteryManager
           import android.os.Build
@@ -168,6 +174,9 @@ jobs:
           import android.os.Handler
           import android.os.IBinder
           import android.os.Looper
+          import android.os.VibrationEffect
+          import android.os.Vibrator
+          import android.util.Base64
           import android.provider.Settings
           import android.text.InputType
           import android.widget.Button
@@ -183,6 +192,10 @@ jobs:
           import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
           import org.json.JSONObject
           import java.security.MessageDigest
+          import java.net.HttpURLConnection
+          import java.net.URL
+          import java.io.File
+          import java.io.FileInputStream
           import java.util.concurrent.Executors
 
           private val BG = Color.parseColor("#090B0E")
@@ -192,11 +205,11 @@ jobs:
           private val MU = Color.parseColor("#728191")
           private val AC = Color.parseColor("#00E676")
           private val ER = Color.parseColor("#FF5252")
+          private const val KEY = "94da20d5897d980ca831ec7ff073f116"
 
           class AdminReceiver : DeviceAdminReceiver()
 
           class MainActivity : Activity() {
-              private lateinit var code: EditText
               private lateinit var info: TextView
 
               private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -211,7 +224,6 @@ jobs:
                   super.onCreate(b)
                   window.statusBarColor = BG
                   window.navigationBarColor = BG
-                  val prefs = getSharedPreferences("fh", MODE_PRIVATE)
                   val root = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setBackgroundColor(BG)
@@ -243,18 +255,7 @@ jobs:
                       setTextColor(AC)
                       setPadding(0, 0, 0, dp(20))
                   })
-                  code = EditText(this).apply {
-                      hint = "Kode rahasia (min. 8 karakter)"
-                      inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                      setText(prefs.getString("code", ""))
-                      setTextColor(TX)
-                      setHintTextColor(MU)
-                      background = shape(S1, LN)
-                      setPadding(dp(14), dp(14), dp(14), dp(14))
-                  }
-                  root.addView(code)
-
-                  btn("1  Izin lokasi & notifikasi") {
+                  btn("1  Izin lokasi (pilih \"Tepat\") & notifikasi") {
                       val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
                       if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS)
                       requestPermissions(p.toTypedArray(), 1)
@@ -273,20 +274,16 @@ jobs:
                       startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
                   }
                   btn("MULAI PELACAKAN", primary = true) {
-                      val c = code.text.toString().trim()
                       val hasLoc = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                           checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                      if (c.length < 8) {
-                          info.text = "Kode minimal 8 karakter."
-                      } else if (!hasLoc) {
+                      if (!hasLoc) {
                           info.text = "Izin lokasi belum diberikan. Izinkan dulu, lalu tekan Mulai lagi."
                           val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
                           if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS)
                           requestPermissions(p.toTypedArray(), 1)
                       } else {
-                          prefs.edit().putString("code", c).apply()
-                          startForegroundService(Intent(this, TrackerService::class.java).putExtra("code", c))
-                          info.text = "Pelacakan aktif. Buka dashboard dengan kode yang sama."
+                          startForegroundService(Intent(this, TrackerService::class.java))
+                          info.text = "Pelacakan aktif. Buka dashboard untuk melihat lokasi."
                       }
                   }
                   btn("BERHENTI", danger = true) {
@@ -304,28 +301,34 @@ jobs:
 
           class TrackerService : Service() {
               private val io = Executors.newSingleThreadExecutor()
+              private val net = Executors.newSingleThreadExecutor()
               private val h = Handler(Looper.getMainLooper())
               private var client: MqttClient? = null
               private var base = ""
-              private var last: Location? = null
+              @Volatile private var last: Location? = null
+              @Volatile private var ip = ""
+              private var ipAt = 0L
               private var player: MediaPlayer? = null
+              private var torchOn = false
+              private val regd = mutableSetOf<String>()
               private lateinit var lm: LocationManager
-              private val locL = LocationListener { l -> last = l }
+              private val locL = object : LocationListener {
+                  override fun onLocationChanged(l: Location) { take(l) }
+                  override fun onProviderDisabled(p: String) { regd.remove(p) }
+                  override fun onProviderEnabled(p: String) { }
+              }
               private val ticker = object : Runnable {
-                  override fun run() { publish(); h.postDelayed(this, 15000) }
+                  override fun run() { ensureLoc(); refreshIp(false); publish(); h.postDelayed(this, 15000) }
               }
               private val stopper = Runnable { stopRing() }
+              private val torchOff = Runnable { torch(false) }
 
               override fun onBind(i: Intent?): IBinder? = null
 
-              override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
-                  val code = i?.getStringExtra("code")
-                      ?: getSharedPreferences("fh", MODE_PRIVATE).getString("code", "") ?: ""
-                  if (code.length < 8) { stopSelf(); return START_NOT_STICKY }
-                  val okLoc = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                      checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                  if (!okLoc) { stopSelf(); return START_NOT_STICKY }
+              private fun hasFine() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+              private fun hasLoc() = hasFine() || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+              override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
                   val nm = getSystemService(NotificationManager::class.java)
                   nm.createNotificationChannel(NotificationChannel("track", "Pelacakan", NotificationManager.IMPORTANCE_LOW))
                   nm.createNotificationChannel(NotificationChannel("lost", "HP hilang", NotificationManager.IMPORTANCE_HIGH))
@@ -334,20 +337,103 @@ jobs:
                       .setContentText("Lokasi dikirim ke dashboard")
                       .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                       .setOngoing(true).build()
-                  startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-
-                  base = "findhub-lz/" + sha(code).take(24)
-                  lm = getSystemService(LocationManager::class.java)
                   try {
-                      for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
-                          if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, 10000L, 0f, locL, Looper.getMainLooper())
-                      }
-                  } catch (e: SecurityException) { }
+                      startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                  } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
+                  if (!hasLoc()) { stopSelf(); return START_NOT_STICKY }
 
-                  io.execute { connect() }
+                  base = "findhub-lz/" + sha(KEY).take(24)
+                  lm = getSystemService(LocationManager::class.java)
+                  ensureLoc()
+                  refreshIp(true)
+
+                  if (client == null) io.execute { connect() }
                   h.removeCallbacks(ticker)
                   h.postDelayed(ticker, 3000)
                   return START_STICKY
+              }
+
+              /* daftarkan tiap provider sendiri-sendiri; dipanggil ulang tiap 15 detik
+                 supaya GPS yang dinyalakan belakangan ikut terambil */
+              private fun ensureLoc() {
+                  if (!hasLoc()) return
+                  val provs = mutableListOf(LocationManager.NETWORK_PROVIDER)
+                  if (hasFine()) provs.add(LocationManager.GPS_PROVIDER)
+                  if (Build.VERSION.SDK_INT >= 31) provs.add(LocationManager.FUSED_PROVIDER)
+                  for (p in provs) {
+                      try {
+                          if (!lm.isProviderEnabled(p)) { regd.remove(p); continue }
+                          if (p !in regd) {
+                              lm.requestLocationUpdates(p, 5000L, 0f, locL, Looper.getMainLooper())
+                              regd.add(p)
+                              lm.getLastKnownLocation(p)?.let { take(it) }
+                          }
+                      } catch (e: Exception) { }
+                  }
+              }
+
+              private fun take(n: Location) {
+                  val o = last
+                  if (o == null || better(n, o)) last = n
+              }
+
+              /* fix baru hanya menggantikan yang lama kalau lebih baru dan tidak jauh lebih buruk,
+                 jadi lokasi jaringan yang kasar tidak menimpa fix GPS yang tepat */
+              private fun better(n: Location, o: Location): Boolean {
+                  val dt = n.time - o.time
+                  if (dt > 120000) return true
+                  if (dt < -120000) return false
+                  val da = (n.accuracy - o.accuracy).toInt()
+                  if (da < 0) return true
+                  if (dt > 0 && da == 0) return true
+                  if (dt > 0 && da <= 200 && n.provider == o.provider) return true
+                  return false
+              }
+
+              private fun locState(): String {
+                  if (!hasLoc()) return "noperm"
+                  if (last != null) return "ok"
+                  return try {
+                      if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) "wait" else "off"
+                  } catch (e: Exception) { "wait" }
+              }
+
+              private fun netType(): String {
+                  return try {
+                      val cm = getSystemService(ConnectivityManager::class.java)
+                      val c = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "none"
+                      when {
+                          c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                          c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+                          c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "eth"
+                          else -> "other"
+                      }
+                  } catch (e: Exception) { "?" }
+              }
+
+              private fun refreshIp(force: Boolean) {
+                  val now = System.currentTimeMillis()
+                  if (!force && now - ipAt < 120000) return
+                  ipAt = now
+                  try {
+                      net.execute {
+                          for (u in listOf("https://api.ipify.org", "https://icanhazip.com", "https://ifconfig.me/ip")) {
+                              try {
+                                  val cn = URL(u).openConnection() as HttpURLConnection
+                                  cn.connectTimeout = 6000
+                                  cn.readTimeout = 6000
+                                  val t = cn.inputStream.bufferedReader().use { it.readText() }.trim()
+                                  cn.disconnect()
+                                  if (t.length in 7..45 && t.all { it.isDigit() || it == '.' || it == ':' || it in 'a'..'f' || it in 'A'..'F' }) {
+                                      val changed = t != ip
+                                      ip = t
+                                      if (changed) h.post { publish() }
+                                      return@execute
+                                  }
+                              } catch (e: Exception) { }
+                          }
+                      }
+                  } catch (e: Exception) { }
               }
 
               private fun connect() {
@@ -356,6 +442,7 @@ jobs:
                       c.setCallback(object : MqttCallbackExtended {
                           override fun connectComplete(reconnect: Boolean, uri: String?) {
                               try { c.subscribe("$base/c") } catch (e: Exception) { }
+                              h.postDelayed({ publish() }, 500)
                           }
                           override fun connectionLost(t: Throwable?) { }
                           override fun messageArrived(t: String?, m: MqttMessage?) {
@@ -382,19 +469,29 @@ jobs:
                   val st = b?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
                   val chg = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
                   val o = JSONObject().put("t", "status").put("from", "device")
-                      .put("bat", lvl).put("chg", chg).put("ts", System.currentTimeMillis())
-                  last?.let { o.put("lat", it.latitude).put("lng", it.longitude).put("acc", it.accuracy.toDouble()) }
+                      .put("bat", lvl).put("chg", chg).put("torch", torchOn).put("ts", System.currentTimeMillis())
+                      .put("net", netType()).put("loc", locState()).put("fine", hasFine()).put("snd", sndName())
+                  try { o.put("gps", lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) } catch (e: Exception) { }
+                  if (ip.isNotEmpty()) o.put("ip", ip)
+                  last?.let {
+                      o.put("lat", it.latitude).put("lng", it.longitude).put("acc", it.accuracy.toDouble())
+                          .put("src", it.provider ?: "").put("lt", it.time)
+                  }
                   val s = o.toString()
-                  io.execute { try { c.publish("$base/s", s.toByteArray(), 0, false) } catch (e: Exception) { } }
+                  try { io.execute { try { c.publish("$base/s", s.toByteArray(), 0, false) } catch (e: Exception) { } } } catch (e: Exception) { }
               }
 
               private fun onCmd(d: JSONObject) {
                   if (d.optString("from") != "control") return
                   when (d.optString("c")) {
-                      "locate" -> publish()
+                      "locate" -> { h.post { ensureLoc() }; refreshIp(true); publish() }
                       "ring" -> h.post { ring() }
-                      "stop" -> h.post { stopRing() }
+                      "stop" -> h.post { stopRing(); stopVibrate() }
                       "lock" -> h.post { lock(d.optString("msg")) }
+                      "torch" -> h.post { torch(if (d.has("on")) d.optBoolean("on") else !torchOn) }
+                      "vibrate" -> h.post { vibrate(10000L) }
+                      "sound" -> { saveSound(d.optString("name"), d.optString("data")); publish() }
+                      "soundreset" -> { resetSound(); publish() }
                   }
               }
 
@@ -404,25 +501,78 @@ jobs:
                       val am = getSystemService(AudioManager::class.java)
                       am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
                   } catch (e: Exception) { }
-                  try {
-                      player = MediaPlayer().apply {
-                          setAudioAttributes(
-                              AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                                  .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-                          )
-                          setDataSource(this@TrackerService, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
-                          isLooping = true
-                          prepare()
-                          start()
-                      }
+                  val f = File(filesDir, "alarm.snd")
+                  if (f.exists() && f.length() > 0 && startPlayer(f)) return
+                  startPlayer(null)
+              }
+
+              /* f = file suara kustom dari dashboard; null = nada alarm bawaan HP */
+              private fun startPlayer(f: File?): Boolean {
+                  val mp = MediaPlayer()
+                  return try {
+                      mp.setAudioAttributes(
+                          AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                      )
+                      if (f != null) FileInputStream(f).use { mp.setDataSource(it.fd) }
+                      else mp.setDataSource(this@TrackerService, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                      mp.isLooping = true
+                      mp.prepare()
+                      mp.start()
+                      player = mp
                       h.removeCallbacks(stopper)
                       h.postDelayed(stopper, 300000)
-                  } catch (e: Exception) { stopRing() }
+                      true
+                  } catch (e: Exception) {
+                      try { mp.release() } catch (x: Exception) { }
+                      false
+                  }
               }
 
               private fun stopRing() {
                   player?.let { try { it.stop(); it.release() } catch (e: Exception) { } }
                   player = null
+              }
+
+              private fun vibrate(ms: Long) {
+                  try {
+                      val v = getSystemService(Vibrator::class.java)
+                      if (!v.hasVibrator()) return
+                      v.cancel()
+                      v.vibrate(
+                          VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE),
+                          AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                      )
+                  } catch (e: Exception) { }
+              }
+
+              private fun stopVibrate() {
+                  try { getSystemService(Vibrator::class.java).cancel() } catch (e: Exception) { }
+              }
+
+              private fun saveSound(name: String, data: String) {
+                  try {
+                      val bytes = Base64.decode(data, Base64.DEFAULT)
+                      if (bytes.isEmpty() || bytes.size > 600000) return
+                      val tmp = File(filesDir, "alarm.tmp")
+                      tmp.writeBytes(bytes)
+                      val dst = File(filesDir, "alarm.snd")
+                      dst.delete()
+                      if (tmp.renameTo(dst)) {
+                          getSharedPreferences("fh", MODE_PRIVATE).edit().putString("snd", name.take(60)).apply()
+                      }
+                  } catch (e: Exception) { }
+              }
+
+              private fun resetSound() {
+                  try { File(filesDir, "alarm.snd").delete() } catch (e: Exception) { }
+                  getSharedPreferences("fh", MODE_PRIVATE).edit().remove("snd").apply()
+              }
+
+              private fun sndName(): String {
+                  if (!File(filesDir, "alarm.snd").exists()) return ""
+                  return (getSharedPreferences("fh", MODE_PRIVATE).getString("snd", "") ?: "").ifEmpty { "kustom" }
               }
 
               private fun lock(msg: String) {
@@ -438,17 +588,41 @@ jobs:
                   if (dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))) dpm.lockNow()
               }
 
+              private fun setTorch(on: Boolean) {
+                  try {
+                      val cm = getSystemService(CameraManager::class.java)
+                      val id = cm.cameraIdList.firstOrNull { i ->
+                          val ch = cm.getCameraCharacteristics(i)
+                          ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                              ch.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                      } ?: return
+                      cm.setTorchMode(id, on)
+                      torchOn = on
+                  } catch (e: Exception) { }
+              }
+
+              private fun torch(on: Boolean) {
+                  setTorch(on)
+                  h.removeCallbacks(torchOff)
+                  if (torchOn) h.postDelayed(torchOff, 600000)
+                  publish()
+              }
+
               private fun sha(s: String) =
                   MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
               override fun onDestroy() {
                   h.removeCallbacksAndMessages(null)
                   if (::lm.isInitialized) { try { lm.removeUpdates(locL) } catch (e: Exception) { } }
+                  regd.clear()
                   stopRing()
+                  stopVibrate()
+                  setTorch(false)
                   val c = client
                   client = null
                   Thread { try { c?.disconnect(1000); c?.close() } catch (e: Exception) { } }.start()
                   io.shutdown()
+                  net.shutdown()
                   super.onDestroy()
               }
           }
