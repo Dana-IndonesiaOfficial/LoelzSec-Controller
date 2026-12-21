@@ -1,371 +1,542 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-bs-theme="light">
 <head>
 <meta charset="utf-8">
 <title>LoelzSec Controller</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#090b0e">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23d4481c'/><path d='M12 4.5l5.6 2.2v4.5c0 3.5-2.3 6.4-5.6 7.7-3.3-1.3-5.6-4.2-5.6-7.7V6.7L12 4.5z' fill='none' stroke='white' stroke-width='1.6' stroke-linejoin='round'/><circle cx='12' cy='11' r='1.5' fill='white'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
-:root{--bg:#090b0e;--s1:#0f1318;--s2:#151b22;--ln:#212a34;--tx:#dce4ec;--mu:#728191;--ac:#00e676;--wn:#ffb300;--er:#ff5252;
---mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;--hd:"Chakra Petch",system-ui,sans-serif;color-scheme:dark}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
-.ms{font-family:"Material Symbols Rounded";font-weight:400;font-style:normal;font-size:22px;line-height:1;width:1em;height:1em;display:inline-block;overflow:hidden;white-space:nowrap;letter-spacing:normal;text-transform:none;font-feature-settings:"liga";font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24;user-select:none;flex:none}
-button,input{font:inherit;color:inherit}
-button{cursor:pointer}
-.app{display:flex;flex-direction:column;min-height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
-
-/* header */
-.top{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--ln);background:var(--s1);position:sticky;top:0;z-index:900}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--hd);line-height:1}
-.logo{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--ac);color:var(--ac);border-radius:6px;background:rgba(0,230,118,.08)}
-.brand b{font-size:1.15rem;font-weight:700;letter-spacing:.04em;display:block}
-.brand span.sub{font-size:.68rem;color:var(--mu);letter-spacing:.32em;text-transform:uppercase;display:block;margin-top:4px}
-.spacer{flex:1}
-.chip{display:flex;align-items:center;gap:8px;border:1px solid var(--ln);border-radius:99px;padding:6px 12px;font-family:var(--mono);font-size:.74rem;color:var(--mu);background:var(--bg)}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--mu)}
-.chip[data-s=on]{color:var(--ac);border-color:rgba(0,230,118,.4)}.chip[data-s=on] .dot{background:var(--ac);box-shadow:0 0 0 0 var(--ac);animation:pl 2s infinite}
-.chip[data-s=wait]{color:var(--wn)}.chip[data-s=wait] .dot{background:var(--wn)}
-.chip[data-s=err]{color:var(--er)}.chip[data-s=err] .dot{background:var(--er)}
-@keyframes pl{70%{box-shadow:0 0 0 7px rgba(0,230,118,0)}100%{box-shadow:0 0 0 0 rgba(0,230,118,0)}}
-.ib{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--ln);background:var(--s2);border-radius:8px}
-.ib:hover{border-color:var(--ac);color:var(--ac)}
-
-/* layout */
-.main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
-.mapbox{position:relative;min-height:320px;border-right:1px solid var(--ln)}
-#map{position:absolute;inset:0;background:#0b0e12}
-.mapbox::before,.mapbox::after{content:"";position:absolute;width:26px;height:26px;border:2px solid var(--ac);z-index:600;pointer-events:none;opacity:.8}
-.mapbox::before{left:12px;top:12px;border-right:0;border-bottom:0}
-.mapbox::after{right:12px;bottom:12px;border-left:0;border-top:0}
-.hud{position:absolute;left:24px;top:22px;z-index:650;background:rgba(9,11,14,.82);border:1px solid var(--ln);padding:8px 12px;border-radius:6px;backdrop-filter:blur(4px)}
-.lbl{display:block;font-size:.62rem;letter-spacing:.18em;color:var(--mu);font-family:var(--hd);text-transform:uppercase}
-.hud b{font-family:var(--mono);font-size:.85rem;font-weight:600}
-.fabs{position:absolute;right:20px;top:20px;z-index:650;display:flex;flex-direction:column;gap:8px}
-.fab{display:grid;place-items:center;width:42px;height:42px;border-radius:8px;border:1px solid var(--ln);background:rgba(15,19,24,.92);text-decoration:none;color:var(--tx)}
-.fab:hover{border-color:var(--ac);color:var(--ac)}
-.empty{position:absolute;inset:0;z-index:620;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;color:var(--mu);background:rgba(9,11,14,.72);font-family:var(--mono);font-size:.8rem;padding:20px;pointer-events:none}
-.empty .ms{font-size:42px;color:var(--ac);animation:bl 1.6s infinite}
-@keyframes bl{50%{opacity:.25}}
-.empty.gone{display:none}
-.mk{position:relative;width:22px;height:22px}
-.mk i{position:absolute;inset:4px;border-radius:50%;background:var(--ac);border:2px solid #04130a}
-.mk::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--ac);animation:rg 1.8s infinite}
-@keyframes rg{from{transform:scale(.5);opacity:1}to{transform:scale(1.5);opacity:0}}
-.leaflet-bar a,.leaflet-bar a:hover{background:var(--s1);color:var(--tx);border-color:var(--ln)}
-.leaflet-control-attribution{background:rgba(9,11,14,.75)!important;color:var(--mu)!important;font-size:10px}
-.leaflet-control-attribution a{color:var(--mu)!important}
-
-/* side */
-.side{overflow:auto;display:flex;flex-direction:column}
-.panel{padding:16px;border-bottom:1px solid var(--ln)}
-.panel h3{margin:0 0 12px;display:flex;align-items:center;gap:8px;font-family:var(--hd);font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:var(--mu);font-weight:600}
-.panel h3 .ms{font-size:18px;color:var(--ac)}
-.kv{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--ln);border:1px solid var(--ln);border-radius:8px;overflow:hidden;margin-bottom:12px}
-.kv div{background:var(--s1);padding:10px 12px}
-.kv b{display:block;font-family:var(--mono);font-size:.95rem;margin-top:3px;font-weight:600}
-.bat{display:flex;align-items:center;gap:12px}
-.segs{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
-.segs i{height:14px;border-radius:2px;background:var(--s2);border:1px solid var(--ln)}
-.segs.ok i.on{background:var(--ac);border-color:var(--ac)}
-.segs.lo i.on{background:var(--wn);border-color:var(--wn)}
-.segs.cr i.on{background:var(--er);border-color:var(--er)}
-.bat b{font-family:var(--mono);min-width:64px;text-align:right}
-.cmds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cmd{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border:1px solid var(--ln);background:var(--s1);border-radius:8px;text-align:left;transition:.15s}
-.cmd .ms{font-size:26px;color:var(--ac)}
-.cmd b{font-family:var(--hd);font-size:.95rem;letter-spacing:.04em}
-.cmd small{color:var(--mu);font-size:.72rem;line-height:1.3}
-.cmd:hover{border-color:var(--ac);background:var(--s2)}
-.cmd:active{transform:scale(.97)}
-.cmd.warn .ms{color:var(--wn)}.cmd.warn:hover{border-color:var(--wn)}
-.cmd.mute .ms{color:var(--mu)}
-.field{margin-top:12px}
-.field label{display:block;font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mu);font-family:var(--hd);margin-bottom:6px}
-input{width:100%;padding:11px 12px;border:1px solid var(--ln);background:var(--bg);border-radius:8px;outline:0}
-input:focus{border-color:var(--ac)}
-.log{flex:1;min-height:160px}
-#log{font-family:var(--mono);font-size:.74rem;max-height:200px;overflow:auto;color:var(--mu);display:flex;flex-direction:column;gap:3px}
-#log .ln time{color:#4a5764;margin-right:8px}
-#log .ln.ok span{color:var(--ac)}#log .ln.er span{color:var(--er)}#log .ln.wn span{color:var(--wn)}
-.clr{margin-left:auto;border:0;background:none;color:var(--mu);display:grid;place-items:center;padding:0}
-.clr:hover{color:var(--tx)}
-
-/* dialog */
-dialog{border:1px solid var(--ln);background:var(--s1);color:var(--tx);border-radius:12px;padding:0;width:min(440px,calc(100% - 24px));max-height:90dvh}
-dialog::backdrop{background:rgba(0,0,0,.72)}
-.dh{display:flex;align-items:center;gap:10px;padding:16px;border-bottom:1px solid var(--ln);font-family:var(--hd);letter-spacing:.06em;font-weight:600}
-.dh .ms{color:var(--ac)}
-.db{padding:16px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border-radius:8px;border:1px solid var(--ln);background:var(--s2);font-weight:600}
-.btn.p{background:var(--ac);border-color:var(--ac);color:#03140a}
-.btn.d{color:var(--er)}
-.btn.w{width:100%}
-.note{font-size:.8rem;color:var(--mu);margin:8px 0 0;line-height:1.5}
-.sep{height:1px;background:var(--ln);margin:18px 0}
-.st{font-family:var(--mono);font-size:.78rem;color:var(--mu);margin-top:8px}
-.hide{display:none!important}
-
-/* lock overlay */
-#lock{position:fixed;inset:0;z-index:2000;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:30px;text-align:center}
-#lock.show{display:flex}
-#lock .ms{font-size:56px;color:var(--er)}
-#lock h2{margin:0;font-family:var(--hd)}
-#lock input{max-width:260px;text-align:center}
-
-/* responsive */
-@media (max-width:900px){
-  .main{grid-template-columns:1fr;display:flex;flex-direction:column}
-  .mapbox{height:48dvh;min-height:300px;flex:none;border-right:0;border-bottom:1px solid var(--ln)}
-  .side{overflow:visible}
-  .brand span.sub{letter-spacing:.2em}
+:root,[data-bs-theme=light]{
+  --lz:#d4481c;
+  --bs-body-font-family:"Ubuntu","Cantarell","Noto Sans","DejaVu Sans",system-ui,sans-serif;
+  --bs-font-monospace:"Ubuntu Mono","DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace;
+  --bs-body-font-size:.9375rem;
+  --bs-body-bg:#f3f2f0;
+  --bs-body-color:#2e3436;
+  --bs-secondary-color:#6a6d70;
+  --bs-border-color:#d9d6d1;
+  --bs-border-color-translucent:rgba(46,52,54,.1);
+  --bs-border-radius:.4rem;
+  --bs-primary:#d4481c;
+  --bs-primary-rgb:212,72,28;
+  --bs-link-color:#d4481c;
+  --bs-link-hover-color:#b53b14;
+  --nav-h:3.5rem;
 }
-@media (max-width:420px){.chip span{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hud{left:20px;top:18px}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body{-webkit-font-smoothing:antialiased}
+.btn{font-weight:500}
+.btn-primary{--bs-btn-bg:#d4481c;--bs-btn-border-color:#d4481c;--bs-btn-color:#fff;
+  --bs-btn-hover-bg:#bb3d15;--bs-btn-hover-border-color:#b13912;--bs-btn-hover-color:#fff;
+  --bs-btn-active-bg:#a43611;--bs-btn-active-border-color:#a43611;--bs-btn-active-color:#fff;
+  --bs-btn-disabled-bg:#d4481c;--bs-btn-disabled-border-color:#d4481c;--bs-btn-focus-shadow-rgb:212,72,28}
+.btn-outline-secondary{--bs-btn-bg:#fff;--bs-btn-color:#3d3846;--bs-btn-border-color:#c9c5bf;
+  --bs-btn-hover-bg:#ebe9e5;--bs-btn-hover-color:#241f31;--bs-btn-hover-border-color:#b4afa8;
+  --bs-btn-active-bg:#dedbd5;--bs-btn-active-color:#241f31;--bs-btn-active-border-color:#a8a39b;
+  --bs-btn-focus-shadow-rgb:94,92,100}
+.btn-outline-danger{--bs-btn-bg:#fff}
+.form-control:focus{border-color:#e58a6b;box-shadow:0 0 0 .2rem rgba(212,72,28,.15)}
+.form-control:focus ~ label{color:var(--bs-secondary-color)}
+
+/* ikon buatan sendiri (sprite SVG di atas) */
+.ic{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
+.ic-lg{width:1.5rem;height:1.5rem}
+
+/* bilah atas */
+.app-nav{min-height:var(--nav-h);padding:0}
+.brand-mark{display:grid;place-items:center;width:2rem;height:2rem;border-radius:.45rem;background:var(--lz);color:#fff}
+.brand-mark .ic{width:1.25rem;height:1.25rem}
+.conn{font-weight:500;font-size:.8rem;padding:.4em .8em;display:inline-flex;align-items:center;gap:.45em}
+.conn::before{content:"";width:.5em;height:.5em;border-radius:50%;background:currentColor;opacity:.85}
+
+/* tata letak */
+.app-main{padding:1rem}
+.card{--bs-card-bg:#fff;--bs-card-border-color:#d9d6d1;--bs-card-cap-bg:#faf9f8;--bs-card-border-radius:.5rem;--bs-card-inner-border-radius:calc(.5rem - 1px);box-shadow:0 1px 1px rgba(0,0,0,.03)}
+.card-header{font-weight:500;padding:.6rem 1rem}
+.map-card{position:relative;overflow:hidden}
+@media (min-width:992px){
+  .map-card{height:calc(100dvh - var(--nav-h) - 2rem)}
+  .side-col{max-height:calc(100dvh - var(--nav-h) - 2rem);overflow-y:auto;padding-right:.25rem}
+}
+@media (max-width:991.98px){.map-card{height:56dvh;min-height:320px}}
+
+/* peta */
+#map{position:absolute;inset:0;z-index:0;background:#e9e6e1}
+.ov{position:absolute;z-index:2}
+.ov-tl{left:.75rem;top:.75rem;display:flex;flex-direction:column;align-items:flex-start;gap:.5rem}
+.ov-tr{right:.75rem;top:.75rem}
+.hud{display:flex;align-items:center;gap:.45rem;background:#fff;border:1px solid var(--bs-border-color);border-radius:.4rem;padding:.3rem .65rem;box-shadow:0 1px 3px rgba(0,0,0,.14);font-family:var(--bs-font-monospace);font-size:1.08rem}
+.ov-tr .btn,.ov-tl .btn-group .btn{--bs-btn-bg:#fff;--bs-btn-border-color:#cfcbc5;--bs-btn-hover-bg:#f1efec;--bs-btn-color:#3d3846}
+.btn-check:checked + .btn{background:#3d3846!important;color:#fff!important;border-color:#3d3846!important}
+.map-empty{position:absolute;z-index:2;inset:0;display:flex;align-items:center;justify-content:center;padding:1.5rem;pointer-events:none}
+.map-empty .msg{display:flex;align-items:center;gap:.65rem;max-width:26rem;background:#fff;border:1px solid var(--bs-border-color);border-radius:.5rem;padding:.7rem 1rem;box-shadow:0 2px 10px rgba(0,0,0,.14)}
+.map-empty.slim{inset:auto 4.5rem 2.6rem .75rem;justify-content:flex-start;padding:0}
+.map-empty.gone{display:none}
+.pin{filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.leaflet-touch .leaflet-bar{border:1px solid #cfcbc5;box-shadow:0 1px 3px rgba(0,0,0,.14);border-radius:.4rem}
+.leaflet-touch .leaflet-bar a:first-child{border-radius:.4rem .4rem 0 0}
+.leaflet-touch .leaflet-bar a:last-child{border-radius:0 0 .4rem .4rem}
+.leaflet-container{font-family:var(--bs-body-font-family)}
+
+/* telemetri */
+.kv{margin:0}
+.kv .row-i{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.5rem 0;border-top:1px solid var(--bs-border-color-translucent)}
+.kv dt{margin:0;font-weight:400;color:var(--bs-secondary-color);white-space:nowrap}
+.kv dd{margin:0;text-align:right;font-weight:500;overflow-wrap:anywhere}
+.mono{font-family:var(--bs-font-monospace);font-size:1.07em}
+#sIp{cursor:copy}
+.bat-pct{min-width:3rem;text-align:right;font-weight:500}
+.progress{--bs-progress-height:.6rem;--bs-progress-bg:#e8e5e0}
+
+/* perintah */
+.cmd-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.cmd-grid .btn{display:flex;align-items:center;justify-content:center;gap:.5rem;padding:.6rem .5rem}
+
+/* log */
+.log{font-family:var(--bs-font-monospace);font-size:1rem;line-height:1.35;max-height:12rem;overflow-y:auto}
+.ln{padding:.1rem 0}
+.ln time{color:var(--bs-secondary-color);margin-right:.6rem}
+.ln-ok span{color:var(--bs-success)}
+.ln-er span{color:var(--bs-danger)}
+.ln-wn span{color:var(--bs-warning-text-emphasis)}
 </style>
 </head>
 <body>
-<div class="app">
-<header class="top">
-  <div class="brand">
-    <div class="logo"><span class="ms">shield_lock</span></div>
-    <div><b>LoelzSec</b><span class="sub">Controller</span></div>
+
+<!-- sprite ikon: digambar sendiri, 24x24, garis 1.8 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 3.2l6.6 2.6v5.3c0 4.2-2.8 7.6-6.6 9.1-3.8-1.5-6.6-4.9-6.6-9.1V5.8L12 3.2z"/><circle cx="12" cy="10.2" r="1.9"/><path d="M12 12.1v3"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.2 16.5V11a5.8 5.8 0 1 1 11.6 0v5.5l1.7 2H4.5l1.7-2z"/><path d="M10 21.2a2.2 2.2 0 0 0 4 0"/><path d="M3 8.8a9.6 9.6 0 0 1 2-3.5M21 8.8a9.6 9.6 0 0 0-2-3.5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2.6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.8" y="10.5" width="14.4" height="10" rx="2.4"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5M12 14.6v2.6"/></symbol>
+    <symbol id="i-torch" viewBox="0 0 24 24"><path d="M7 2.8h10v3.8l-2 2.1V19.8a1.7 1.7 0 0 1-1.7 1.7h-2.6A1.7 1.7 0 0 1 9 19.8V8.7L7 6.6V2.8z"/><path d="M12 12.2v2.8M7 6.2h10"/></symbol>
+    <symbol id="i-vibrate" viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="17" rx="2.2"/><path d="M4.8 9v6M2.2 10.6v2.8M19.2 9v6M21.8 10.6v2.8"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V6.2l10-2.2v11.5"/><circle cx="6.6" cy="17.5" r="2.4"/><circle cx="16.6" cy="15.5" r="2.4"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M3.5 11.4L20.5 4l-5.6 16.2-3.3-6.4-8.1-2.4z"/><path d="M11.6 13.8L20.5 4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.8 5.6L4.8 9.5l4 3.9"/><path d="M4.8 9.5h9.2a5.2 5.2 0 0 1 0 10.4h-3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.8" y="8.8" width="11" height="11" rx="2.2"/><path d="M15.2 8.8V6.8a2.2 2.2 0 0 0-2.2-2.2H6.8a2.2 2.2 0 0 0-2.2 2.2V13a2.2 2.2 0 0 0 2.2 2.2h2"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M13.8 4.5h5.7v5.7M19.5 4.5l-8.2 8.2"/><path d="M17 14.2v3.3a2.2 2.2 0 0 1-2.2 2.2H6.5a2.2 2.2 0 0 1-2.2-2.2V9.2A2.2 2.2 0 0 1 6.5 7h3.3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.8 7h14.4M9.6 7V5.3a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1V7M6.6 7l.8 11.2a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8L17.4 7M10.3 11v5.2M13.7 11v5.2"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2.8" y="7.2" width="16" height="9.6" rx="2.2"/><path d="M21.4 10.4v3.2"/><path d="M6 10.5v3M9 10.5v3" opacity=".55"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.2 2.8L6 13.4h5.2l-.9 7.8 7.4-10.8h-5.3l.8-7.6z"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.8 9.2a13.6 13.6 0 0 1 18.4 0M5.8 12.6a9.2 9.2 0 0 1 12.4 0M8.8 16a4.8 4.8 0 0 1 6.4 0"/><circle cx="12" cy="19.3" r="1.1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-cell" viewBox="0 0 24 24"><path d="M5 19.5v-3.2M10 19.5v-6.6M15 19.5V9.4M20 19.5V4.8"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.6-6.6-11.3a6.6 6.6 0 0 1 13.2 0c0 5.7-6.6 11.3-6.6 11.3z"/><circle cx="12" cy="9.9" r="2.4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.5 2.3 3.8 5.2 3.8 8.6s-1.3 6.3-3.8 8.6c-2.5-2.3-3.8-5.2-3.8-8.6S9.5 5.7 12 3.4z"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4.2l9 15.6H3l9-15.6z"/><path d="M12 10v4.2M12 17v.2"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2.8 12.2h4.2l2.3-6.2 4.4 12 2.5-5.8h5"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><rect x="3" y="4.8" width="18" height="14.4" rx="2.4"/><path d="M7.2 9.8l3.2 2.2-3.2 2.2M12.8 14.6h4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+  </defs>
+</svg>
+
+<nav class="navbar app-nav bg-white border-bottom">
+  <div class="container-fluid">
+    <a class="navbar-brand d-flex align-items-center gap-2 py-0 me-0" href="./">
+      <span class="brand-mark"><svg class="ic"><use href="#i-logo"/></svg></span>
+      <span class="lh-1">
+        <span class="fw-bold">LoelzSec</span>
+        <span class="d-block small text-body-secondary fw-normal mt-1">Controller</span>
+      </span>
+    </a>
+    <span id="conn" class="badge rounded-pill conn text-bg-secondary"><span id="connT">Terputus</span></span>
   </div>
-  <div class="spacer"></div>
-  <div class="chip" id="chip" data-s="off"><i class="dot"></i><span id="chipT">Terputus</span></div>
-  <button class="ib" id="openLink" type="button" aria-label="Koneksi"><span class="ms">vpn_key</span></button>
-</header>
+</nav>
 
-<main class="main">
-  <section class="mapbox">
-    <div id="map"></div>
-    <div class="hud"><span class="lbl">Koordinat</span><b id="coord">--, --</b></div>
-    <div class="fabs">
-      <button class="fab" id="fCenter" type="button" aria-label="Pusatkan peta"><span class="ms">my_location</span></button>
-      <button class="fab" id="fCopy" type="button" aria-label="Salin koordinat"><span class="ms">content_copy</span></button>
-      <a class="fab" id="fGm" target="_blank" rel="noopener" aria-label="Buka di Google Maps"><span class="ms">open_in_new</span></a>
-    </div>
-    <div class="empty" id="empty"><span class="ms">sensors</span>Menunggu sinyal perangkat…</div>
-  </section>
+<main class="app-main container-fluid">
+  <div class="row g-3">
 
-  <aside class="side">
-    <div class="panel">
-      <h3><span class="ms">monitoring</span>Telemetri</h3>
-      <div class="kv">
-        <div><span class="lbl">Status</span><b id="sOn">OFFLINE</b></div>
-        <div><span class="lbl">Akurasi</span><b id="sAcc">--</b></div>
-        <div style="grid-column:1/-1"><span class="lbl">Update terakhir</span><b id="sTs">--</b></div>
-      </div>
-      <div class="bat">
-        <span class="ms" id="bIc">battery_full</span>
-        <div class="segs ok" id="segs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <b id="sBat">--</b>
-      </div>
-    </div>
+    <div class="col-lg-8 col-xl-9">
+      <section class="card map-card" aria-label="Peta lokasi">
+        <div id="map"></div>
 
-    <div class="panel">
-      <h3><span class="ms">terminal</span>Perintah</h3>
-      <div class="cmds">
-        <button class="cmd" id="bLoc" type="button"><span class="ms">my_location</span><b>Lacak</b><small>Minta posisi terbaru</small></button>
-        <button class="cmd" id="bRing" type="button"><span class="ms">notifications_active</span><b>Bunyikan</b><small>Alarm keras 5 menit</small></button>
-        <button class="cmd mute" id="bStop" type="button"><span class="ms">notifications_off</span><b>Hentikan</b><small>Matikan alarm</small></button>
-        <button class="cmd warn" id="bLock" type="button"><span class="ms">lock</span><b>Kunci</b><small>Kunci layar + pesan</small></button>
-      </div>
-      <div class="field">
-        <label for="msg">Pesan layar kunci</label>
-        <input id="msg" placeholder="HP hilang. Hubungi 08xxxxxxxxxx" autocomplete="off">
-      </div>
+        <div class="ov ov-tl">
+          <div class="hud"><svg class="ic text-primary"><use href="#i-pin"/></svg><span id="coord">--, --</span></div>
+          <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Jenis peta">
+            <input type="radio" class="btn-check" name="lyr" id="lyrMap" value="map" checked>
+            <label class="btn btn-light border" for="lyrMap">Peta</label>
+            <input type="radio" class="btn-check" name="lyr" id="lyrSat" value="sat">
+            <label class="btn btn-light border" for="lyrSat">Satelit</label>
+          </div>
+        </div>
+
+        <div class="ov ov-tr btn-group-vertical shadow-sm" role="group" aria-label="Aksi peta">
+          <button type="button" id="fCenter" class="btn btn-light border" title="Pusatkan peta" aria-label="Pusatkan peta"><svg class="ic"><use href="#i-locate"/></svg></button>
+          <button type="button" id="fCopy" class="btn btn-light border" title="Salin koordinat" aria-label="Salin koordinat"><svg class="ic"><use href="#i-copy"/></svg></button>
+          <a id="fGm" class="btn btn-light border" target="_blank" rel="noopener" title="Buka di Google Maps" aria-label="Buka di Google Maps"><svg class="ic"><use href="#i-external"/></svg></a>
+        </div>
+
+        <div class="map-empty" id="empty">
+          <div class="msg"><svg class="ic ic-lg text-primary"><use href="#i-locate"/></svg><span id="emptyT">Menunggu sinyal perangkat…</span></div>
+        </div>
+      </section>
     </div>
 
-    <div class="panel log">
-      <h3><span class="ms">receipt_long</span>Log<button class="clr" id="clr" type="button" aria-label="Bersihkan log"><span class="ms">delete_sweep</span></button></h3>
-      <div id="log"></div>
+    <div class="col-lg-4 col-xl-3">
+      <div class="side-col d-flex flex-column gap-3">
+
+        <section class="card">
+          <div class="card-header d-flex align-items-center gap-2"><svg class="ic text-secondary"><use href="#i-pulse"/></svg>Telemetri</div>
+          <div class="card-body">
+            <div id="locWarn" class="alert alert-warning d-flex gap-2 py-2 px-3 small d-none" role="alert">
+              <svg class="ic mt-1"><use href="#i-warn"/></svg><div id="locWarnT"></div>
+            </div>
+            <div class="d-flex align-items-center gap-3 mb-2">
+              <svg class="ic ic-lg text-secondary"><use href="#i-battery"/></svg>
+              <div class="progress flex-grow-1" id="batWrap" role="progressbar" aria-label="Baterai" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="progress-bar bg-success" id="batBar" style="width:0%"></div>
+              </div>
+              <span id="sBat" class="bat-pct">--</span>
+              <span id="chg" class="badge text-bg-light border d-none"><svg class="ic"><use href="#i-bolt"/></svg> Mengisi</span>
+            </div>
+            <dl class="kv">
+              <div class="row-i"><dt>Status</dt><dd><span id="sOn" class="badge text-bg-secondary">Offline</span></dd></div>
+              <div class="row-i"><dt>Akurasi</dt><dd id="sAcc">--</dd></div>
+              <div class="row-i"><dt>Sumber lokasi</dt><dd id="sSrc">--</dd></div>
+              <div class="row-i"><dt>GPS HP</dt><dd><span id="sGps" class="badge text-bg-secondary">--</span></dd></div>
+              <div class="row-i"><dt>Jaringan</dt><dd><svg class="ic text-secondary" id="sNetIc"><use href="#i-globe"/></svg> <span id="sNet">--</span></dd></div>
+              <div class="row-i"><dt>Umur fix</dt><dd id="sFix">--</dd></div>
+              <div class="row-i"><dt>IP publik</dt><dd class="mono" id="sIp" title="Ketuk untuk menyalin">--</dd></div>
+              <div class="row-i"><dt>Lokasi IP</dt><dd id="sIpGeo">--</dd></div>
+              <div class="row-i"><dt>Pembaruan</dt><dd id="sTs">--</dd></div>
+            </dl>
+            <div class="form-text mt-2">Lokasi IP hanya perkiraan tingkat kota (titik biru di peta).</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header d-flex align-items-center gap-2"><svg class="ic text-secondary"><use href="#i-command"/></svg>Perintah</div>
+          <div class="card-body">
+            <div class="cmd-grid">
+              <button type="button" id="bLoc" class="btn btn-primary"><svg class="ic"><use href="#i-locate"/></svg><span>Lacak</span></button>
+              <button type="button" id="bRing" class="btn btn-outline-secondary"><svg class="ic"><use href="#i-bell"/></svg><span>Bunyikan</span></button>
+              <button type="button" id="bStop" class="btn btn-outline-secondary"><svg class="ic"><use href="#i-stop"/></svg><span>Hentikan</span></button>
+              <button type="button" id="bLock" class="btn btn-outline-danger"><svg class="ic"><use href="#i-lock"/></svg><span>Kunci</span></button>
+              <button type="button" id="bTorch" class="btn btn-outline-secondary"><svg class="ic"><use href="#i-torch"/></svg><span id="tTx">Senter</span></button>
+              <button type="button" id="bVib" class="btn btn-outline-secondary"><svg class="ic"><use href="#i-vibrate"/></svg><span>Getar</span></button>
+            </div>
+            <div class="form-text mb-3">Bunyikan: alarm keras 5 menit. Senter mati sendiri setelah 10 menit. Getar 10 detik. Hentikan mematikan alarm dan getar.</div>
+            <div class="form-floating">
+              <input id="msg" class="form-control" placeholder="Pesan layar kunci" autocomplete="off">
+              <label for="msg">Pesan layar kunci</label>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header d-flex align-items-center gap-2"><svg class="ic text-secondary"><use href="#i-music"/></svg>Suara alarm kustom</div>
+          <div class="card-body">
+            <input type="file" id="sndFile" class="form-control form-control-sm mb-2" accept="audio/*" aria-label="Pilih file audio">
+            <div class="d-flex gap-2">
+              <button type="button" id="sndSend" class="btn btn-primary btn-sm flex-fill d-inline-flex align-items-center justify-content-center gap-2" disabled><svg class="ic"><use href="#i-send"/></svg>Kirim ke HP</button>
+              <button type="button" id="sndReset" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"><svg class="ic"><use href="#i-undo"/></svg>Bawaan</button>
+            </div>
+            <div class="small mt-2" id="sndDev">Suara HP: --</div>
+            <div class="small text-body-secondary" id="sndSt"></div>
+            <div class="form-text">Maks 200 KB (sekitar 15 detik MP3). Dipakai oleh tombol Bunyikan.</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header d-flex align-items-center gap-2"><svg class="ic text-secondary"><use href="#i-list"/></svg>Log
+            <button type="button" id="clr" class="btn btn-sm btn-link text-secondary ms-auto p-0" aria-label="Bersihkan log" title="Bersihkan log"><svg class="ic"><use href="#i-trash"/></svg></button>
+          </div>
+          <div class="card-body"><div id="log" class="log"></div></div>
+        </section>
+
+      </div>
     </div>
-  </aside>
+  </div>
 </main>
-</div>
 
-<dialog id="dlg">
-  <div class="dh"><span class="ms">vpn_key</span>Koneksi</div>
-  <div class="db">
-    <div class="field" style="margin-top:0">
-      <label for="code">Kode rahasia</label>
-      <input id="code" type="password" autocomplete="off" placeholder="minimal 8 karakter">
-    </div>
-    <p class="note">Sama dengan kode di app LZ Finder. Kode ini menjadi alamat saluran pribadi, jadi pakai yang panjang dan acak.</p>
-    <div style="display:flex;gap:8px;margin-top:14px">
-      <button class="btn p w" id="goC" type="button"><span class="ms">link</span>Hubungkan</button>
-      <button class="btn" id="dClose" type="button">Tutup</button>
-    </div>
-    <div class="sep"></div>
-    <div class="lbl" style="margin-bottom:8px">Mode HP ini (web, cadangan)</div>
-    <button class="btn w" id="goD" type="button"><span class="ms">smartphone</span>Jadikan perangkat ini yang dilacak</button>
-    <div class="st" id="pD">nonaktif</div>
-    <div class="st">Lokasi: <span id="dLoc">--</span> · Baterai: <span id="dBat">--</span></div>
-    <button class="btn d w hide" id="dStop" type="button" style="margin-top:10px"><span class="ms">notifications_off</span>Hentikan bunyi</button>
-    <p class="note">Hanya jalan selama tab ini terbuka. Untuk pelacakan penuh, pakai app Android.</p>
-  </div>
-</dialog>
-
-<div id="lock">
-  <span class="ms">lock</span>
-  <h2>Perangkat terkunci</h2>
-  <div id="lockMsg" style="font-size:1.1rem"></div>
-  <input id="unl" type="password" placeholder="Kode rahasia">
-  <button class="btn p" id="unlBtn" type="button">Buka</button>
-  <div id="unlErr" style="color:var(--er)"></div>
-</div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.4/mqtt.min.js"></script>
+<script>window.mqtt||document.write('<script src="https://cdn.jsdelivr.net/npm/mqtt@5.3.4/dist/mqtt.min.js"><\/script>')</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 (function(){
+'use strict';
 var $=function(s){return document.querySelector(s)};
-var st={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-var client,base,role,map,marker,circle,seen=0,first=true,lastLL=null;
-var actx,ringT,ringOff,pos=null,bat=null,tick;
-$('#code').value=st.get('fh_code')||'';
 
+/* saluran bawaan: sama dengan KEY di app Android */
+var BASE='findhub-lz/9029716f59d716fa95bc17e9';
+
+var client,map,marker,circle,tiles,seen=0,first=true,lastLL=null;
+var ipShown='',ipCache={},ipLL=null,ipMk=null,ipCr=null,fixBase=null;
+var pendingSnd=null,sndTimer=null,torchOn=false;
+var SND_MAX=200*1024,sndData=null,sndName='';
+
+/* ---------- log dan notifikasi ---------- */
 function log(m,c){
   var l=$('#log'),d=document.createElement('div'),t=document.createElement('time'),s=document.createElement('span');
-  d.className='ln '+(c||'');t.textContent=new Date().toLocaleTimeString('id-ID');s.textContent=m;
+  d.className='ln'+(c?' ln-'+c:'');
+  t.textContent=new Date().toLocaleTimeString('id-ID');s.textContent=m;
   d.appendChild(t);d.appendChild(s);l.appendChild(d);
   while(l.children.length>80)l.removeChild(l.firstChild);
   l.scrollTop=l.scrollHeight;
 }
-function chip(s,t){$('#chip').dataset.s=s;$('#chipT').textContent=t}
+function toast(msg,kind){
+  if(typeof bootstrap==='undefined')return;
+  var el=document.createElement('div'),bad=kind==='danger';
+  el.className='toast align-items-center'+(bad?' text-bg-danger border-0':'');
+  el.setAttribute('role',bad?'alert':'status');
+  el.innerHTML='<div class="d-flex"><div class="toast-body"></div><button type="button" class="btn-close'+(bad?' btn-close-white':'')+' me-2 m-auto" data-bs-dismiss="toast" aria-label="Tutup"></button></div>';
+  el.querySelector('.toast-body').textContent=msg;
+  $('#toasts').appendChild(el);
+  el.addEventListener('hidden.bs.toast',function(){el.remove()});
+  new bootstrap.Toast(el,{delay:2600}).show();
+}
+function note(msg,kind){log(msg,kind==='danger'?'er':'wn');toast(msg,kind)}
 $('#clr').onclick=function(){$('#log').textContent=''};
 
-/* peta */
+function setConn(s,t){
+  var k={on:'success',wait:'warning',err:'danger',off:'secondary'}[s]||'secondary';
+  $('#conn').className='badge rounded-pill conn text-bg-'+k;
+  $('#connT').textContent=t;
+}
+function setBadge(el,kind,txt){el.className='badge text-bg-'+kind;el.textContent=txt}
+function icon(id,name){$(id+' use').setAttribute('href','#i-'+name)}
+
+/* ---------- peta ---------- */
 function initMap(){
   map=L.map('map',{zoomControl:false}).setView([-2.5,118],4);
-  L.control.zoom({position:'bottomleft'}).addTo(map);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
+  tiles={
+    map:L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'&copy; OpenStreetMap &copy; CARTO'}),
+    sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'})
+  };
+  tiles.map.addTo(map);
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=lyr]'),function(r){
+    r.onchange=function(){
+      if(!r.checked)return;
+      var on=r.value==='sat'?tiles.sat:tiles.map,off=r.value==='sat'?tiles.map:tiles.sat;
+      map.removeLayer(off);on.addTo(map);on.bringToBack();
+    };
+  });
+  if(window.ResizeObserver)new ResizeObserver(function(){map.invalidateSize()}).observe($('#map'));
   window.addEventListener('resize',function(){map.invalidateSize()});
   setTimeout(function(){map.invalidateSize()},250);
 }
-var icon=function(){return L.divIcon({className:'',html:'<div class="mk"><i></i></div>',iconSize:[22,22],iconAnchor:[11,11]})};
+function pinIcon(){
+  return L.divIcon({className:'',iconSize:[32,34],iconAnchor:[16,32],
+    html:'<svg class="pin" viewBox="0 0 32 34" width="32" height="34"><path d="M16 1.5C9.1 1.5 3.5 7 3.5 13.8c0 8.2 9.2 16 11.8 18.2a1.2 1.2 0 0 0 1.4 0c2.6-2.2 11.8-10 11.8-18.2C28.5 7 22.9 1.5 16 1.5z" fill="#d4481c" stroke="#fff" stroke-width="1.5"/><circle cx="16" cy="13.5" r="4.6" fill="#fff"/></svg>'});
+}
+function accCol(a){return a>0&&a<=30?'#26a269':a<=100?'#e5a50a':'#c01c28'}
+function accCls(a){return a>0&&a<=30?'text-success':a<=100?'text-warning-emphasis':'text-danger'}
+function emptyShow(show,slim){
+  var e=$('#empty');
+  e.classList.toggle('gone',!show);
+  if(slim!=null)e.classList.toggle('slim',slim);
+}
 
-/* koneksi MQTT */
-async function connect(r,setS){
-  var code=$('#code').value.trim();
-  if(code.length<8){setS('err','Kode min. 8 karakter');return}
-  if(typeof mqtt==='undefined'||!(window.crypto&&crypto.subtle)){setS('err','Butuh HTTPS');log('Butuh HTTPS dan library MQTT','er');return}
-  st.set('fh_code',code);
-  var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
-  base='findhub-lz/'+Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0')}).join('').slice(0,24);
-  role=r;setS('wait','Menghubungkan');log('Menghubungkan ke saluran…');
-  if(client)client.end(true);
-  client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+/* ---------- koneksi MQTT ---------- */
+function connect(){
+  if(typeof mqtt==='undefined'){setConn('err','MQTT gagal dimuat');log('Library MQTT gagal dimuat, cek koneksi internet','er');return}
+  setConn('wait','Menghubungkan');log('Menghubungkan ke saluran…');
+  client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{reconnectPeriod:3000,connectTimeout:15000});
   client.on('connect',function(){
-    client.subscribe(base+(r==='control'?'/s':'/c'));
-    setS('on','Terhubung');log('Terhubung','ok');
-    if(r==='control')send({t:'cmd',c:'locate'},true);
+    client.subscribe(BASE+'/s');
+    setConn('on','Terhubung');log('Terhubung','ok');
+    send({t:'cmd',c:'locate'});
   });
-  client.on('close',function(){setS('off','Terputus')});
-  client.on('error',function(){setS('err','Error');log('Koneksi bermasalah','er')});
+  client.on('reconnect',function(){setConn('wait','Menyambung ulang')});
+  client.on('close',function(){setConn('off','Terputus')});
+  client.on('error',function(){setConn('err','Error');log('Koneksi bermasalah','er')});
   client.on('message',function(t,m){try{onMsg(JSON.parse(m.toString()))}catch(e){}});
 }
-function send(o,quiet){
-  if(!client||!client.connected){log('Belum terhubung','er');return false}
-  o.from=role;client.publish(base+(role==='control'?'/c':'/s'),JSON.stringify(o));
+function send(o){
+  if(!client||!client.connected){note('Belum terhubung ke saluran','danger');return false}
+  o.from='control';
+  client.publish(BASE+'/c',JSON.stringify(o));
   return true;
 }
 function onMsg(d){
-  if(!d||d.from===role)return;
-  if(role==='control'&&d.t==='status')status(d);
-  if(role==='device'&&d.t==='cmd')cmd(d);
+  if(!d||d.from!=='device')return;
+  if(d.t==='status')status(d);
 }
 
-/* kontrol */
+/* ---------- status dari HP ---------- */
+function srcName(s){return s==='gps'?'GPS':s==='network'?'Jaringan':s==='fused'?'Gabungan':s||'--'}
+function netInfo(n){
+  return n==='wifi'?['wifi','WiFi']:n==='cell'?['cell','Seluler']:n==='eth'?['globe','Kabel']:n==='none'?['globe','Tidak ada']:['globe',n||'--'];
+}
+function locMsg(d){
+  if(d.loc==='noperm')return 'Izin lokasi di HP belum diberikan. Di app, tekan tombol 1 dan 2 lalu izinkan.';
+  if(d.loc==='off')return 'Lokasi HP mati. Nyalakan GPS/Lokasi di HP (tidak bisa dinyalakan dari jauh).';
+  if(d.loc==='wait')return 'GPS HP belum mendapat sinyal. Perlu area terbuka, atau tunggu beberapa menit.';
+  if(d.fine===false)return 'Izin lokasi hanya "Perkiraan". Ubah ke "Tepat" di Pengaturan > Aplikasi > LoelzSec Controller > Izin.';
+  if(d.gps===false)return 'GPS HP mati, posisi dari jaringan (kurang akurat). Nyalakan GPS untuk posisi tepat.';
+  if(d.acc>100)return 'Akurasi masih \u00b1'+Math.round(d.acc)+' m. Tunggu GPS mengunci.';
+  return '';
+}
+function ageTxt(){
+  if(!fixBase)return '--';
+  var s=Math.max(0,fixBase.age+(Date.now()-fixBase.at)/1000);
+  return s<60?Math.round(s)+' dtk':s<3600?Math.round(s/60)+' mnt':Math.round(s/3600)+' jam';
+}
 function status(d){
   seen=Date.now();
   if(d.lat!=null){
-    var ll=[d.lat,d.lng];lastLL=ll;
-    if(!marker){marker=L.marker(ll,{icon:icon()}).addTo(map);circle=L.circle(ll,{radius:d.acc||30,color:'#00e676',weight:1,fillOpacity:.08}).addTo(map)}
-    else{marker.setLatLng(ll);circle.setLatLng(ll);circle.setRadius(d.acc||30)}
+    var ll=[d.lat,d.lng],col=accCol(d.acc||0);lastLL=ll;
+    if(!marker){
+      marker=L.marker(ll,{icon:pinIcon()}).addTo(map);
+      circle=L.circle(ll,{radius:d.acc||30,color:col,weight:1.5,fillColor:col,fillOpacity:.12}).addTo(map);
+    }else{
+      marker.setLatLng(ll);circle.setLatLng(ll);circle.setRadius(d.acc||30);circle.setStyle({color:col,fillColor:col});
+    }
     if(first){map.setView(ll,16);first=false}
-    $('#empty').classList.add('gone');
+    emptyShow(false);
     $('#coord').textContent=d.lat.toFixed(5)+', '+d.lng.toFixed(5);
-    $('#sAcc').textContent=Math.round(d.acc||0)+' m';
+    var a=$('#sAcc');a.textContent=d.acc?'\u00b1'+Math.round(d.acc)+' m':'--';a.className=accCls(d.acc||0);
+    $('#sSrc').textContent=srcName(d.src);
     $('#fGm').href='https://www.google.com/maps?q='+d.lat+','+d.lng;
+    if(d.lt)fixBase={age:Math.max(0,(d.ts-d.lt)/1000),at:Date.now()};
+  }else{
+    $('#emptyT').textContent=locMsg(d)||'Menunggu lokasi dari HP…';
+    emptyShow(true);
   }
+  var w=locMsg(d);$('#locWarnT').textContent=w;$('#locWarn').classList.toggle('d-none',!w);
+  if(d.gps==null)setBadge($('#sGps'),'secondary','--');else setBadge($('#sGps'),d.gps?'success':'warning',d.gps?'Aktif':'Mati');
+  var n=netInfo(d.net);icon('#sNetIc',n[0]);$('#sNet').textContent=n[1];
+  if(d.ip)ipInfo(d.ip);
   setBat(d.bat,d.chg);
+  if(d.torch!=null)torchUI(d.torch);
+  if(d.snd!=null){
+    $('#sndDev').textContent='Suara HP: '+(d.snd||'bawaan');
+    if(pendingSnd&&d.snd===pendingSnd){clearTimeout(sndTimer);log('HP menyimpan suara "'+d.snd+'"','ok');$('#sndSt').textContent='Tersimpan di HP';pendingSnd=null}
+  }
   $('#sTs').textContent=new Date(d.ts).toLocaleString('id-ID');
   online();
   log('Data perangkat diterima','ok');
 }
 function setBat(v,chg){
-  var ok=v!=null&&v>=0,n=ok?Math.round(v/10):0,segs=$('#segs');
-  segs.className='segs '+(!ok||v>30?'ok':v>15?'lo':'cr');
-  Array.prototype.forEach.call(segs.children,function(e,i){e.classList.toggle('on',i<n)});
+  var ok=v!=null&&v>=0,bar=$('#batBar');
+  bar.style.width=(ok?v:0)+'%';
+  bar.className='progress-bar '+(!ok||v>30?'bg-success':v>15?'bg-warning':'bg-danger');
+  $('#batWrap').setAttribute('aria-valuenow',ok?v:0);
   $('#sBat').textContent=ok?v+'%':'--';
-  $('#bIc').textContent=chg?'battery_charging_full':'battery_full';
+  $('#chg').classList.toggle('d-none',!chg);
 }
 function online(){
-  var on=seen>0&&Date.now()-seen<45000,e=$('#sOn');
-  e.textContent=on?'ONLINE':'OFFLINE';e.style.color=on?'var(--ac)':'var(--mu)';
+  var on=seen>0&&Date.now()-seen<45000;
+  setBadge($('#sOn'),on?'success':'secondary',on?'Online':'Offline');
+  $('#sFix').textContent=ageTxt();
 }
 setInterval(online,5000);
 
-function cmdBtn(id,c,txt,extra){$(id).onclick=function(){var o={t:'cmd',c:c};if(extra)o.msg=extra();if(send(o))log(txt,'wn')}}
+/* ---------- IP publik dan perkiraan lokasinya ---------- */
+function ipInfo(ip){
+  if(!ip||ip===ipShown)return;
+  ipShown=ip;$('#sIp').textContent=ip;
+  if(ipCache[ip]){showIpGeo(ipCache[ip]);return}
+  $('#sIpGeo').textContent='mencari…';
+  fetch('https://ipwho.is/'+encodeURIComponent(ip)).then(function(r){return r.json()}).then(function(j){
+    if(!j||j.success===false)throw 0;
+    ipCache[ip]=j;if(ip===ipShown)showIpGeo(j);
+  }).catch(function(){if(ip===ipShown)$('#sIpGeo').textContent='tidak tersedia'});
+}
+function showIpGeo(j){
+  var place=[j.city,j.region,j.country_code||j.country].filter(Boolean).join(', ');
+  var isp=j.connection&&(j.connection.isp||j.connection.org)||'';
+  $('#sIpGeo').textContent=(place||'--')+(isp?' \u00b7 '+isp:'');
+  if(j.latitude==null||j.longitude==null)return;
+  var ll=[j.latitude,j.longitude],firstIp=!ipLL;ipLL=ll;
+  if(!ipMk){
+    ipMk=L.circleMarker(ll,{radius:6,color:'#fff',weight:2,fillColor:'#3584e4',fillOpacity:1}).addTo(map).bindTooltip('Perkiraan dari IP (kota)');
+    ipCr=L.circle(ll,{radius:5000,color:'#3584e4',weight:1,dashArray:'4 6',fillOpacity:.05}).addTo(map);
+  }else{ipMk.setLatLng(ll);ipCr.setLatLng(ll)}
+  if(!lastLL){
+    if(firstIp)map.setView(ll,11);
+    emptyShow(true,true);
+  }
+}
+$('#sIp').onclick=function(){
+  var t=$('#sIp').textContent;if(!t||t==='--')return;
+  try{navigator.clipboard.writeText(t).then(function(){note('IP disalin')})}catch(e){note('Gagal menyalin','danger')}
+};
+
+/* ---------- perintah ---------- */
+function cmdBtn(id,c,txt,extra){
+  $(id).onclick=function(){
+    var o={t:'cmd',c:c};if(extra)o.msg=extra();
+    if(send(o))note(txt);
+  };
+}
 cmdBtn('#bLoc','locate','Permintaan lokasi dikirim');
+$('#bLoc').addEventListener('click',function(){ipShown=''});
 cmdBtn('#bRing','ring','Perintah bunyikan dikirim');
 cmdBtn('#bStop','stop','Perintah hentikan dikirim');
+cmdBtn('#bVib','vibrate','Perintah getar 10 detik dikirim');
 cmdBtn('#bLock','lock','Perintah kunci dikirim',function(){return $('#msg').value.trim()||'HP ini hilang. Mohon kembalikan.'});
 
-$('#fCenter').onclick=function(){if(lastLL)map.setView(lastLL,17);else log('Belum ada lokasi','wn')};
+function torchUI(v){
+  torchOn=!!v;var b=$('#bTorch');
+  b.classList.toggle('btn-warning',torchOn);
+  b.classList.toggle('btn-outline-secondary',!torchOn);
+  $('#tTx').textContent=torchOn?'Senter menyala':'Senter';
+}
+$('#bTorch').onclick=function(){
+  var n=!torchOn;
+  if(send({t:'cmd',c:'torch',on:n}))note(n?'Perintah nyalakan senter dikirim':'Perintah matikan senter dikirim');
+};
+
+/* ---------- aksi peta ---------- */
+$('#fCenter').onclick=function(){
+  if(lastLL)map.setView(lastLL,17);else if(ipLL)map.setView(ipLL,11);else note('Belum ada lokasi','danger');
+};
 $('#fCopy').onclick=function(){
-  if(!lastLL){log('Belum ada lokasi','wn');return}
-  try{navigator.clipboard.writeText(lastLL[0]+', '+lastLL[1]).then(function(){log('Koordinat disalin','ok')})}catch(e){log('Gagal menyalin','er')}
+  if(!lastLL){note('Belum ada lokasi','danger');return}
+  try{navigator.clipboard.writeText(lastLL[0]+', '+lastLL[1]).then(function(){note('Koordinat disalin')})}catch(e){note('Gagal menyalin','danger')}
 };
 $('#fGm').addEventListener('click',function(e){if(!lastLL)e.preventDefault()});
 
-/* dialog */
-var dlg=$('#dlg');
-$('#openLink').onclick=function(){dlg.showModal()};
-$('#dClose').onclick=function(){dlg.close()};
-$('#goC').onclick=function(){connect('control',chip);dlg.close()};
-
-/* mode perangkat web (cadangan) */
-function pS(s,t){$('#pD').textContent=t}
-$('#goD').onclick=function(){
-  connect('device',pS);
-  try{actx=new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
-  if(navigator.geolocation){
-    navigator.geolocation.watchPosition(function(p){pos=p.coords;$('#dLoc').textContent=pos.latitude.toFixed(4)+', '+pos.longitude.toFixed(4);push()},
-      function(){$('#dLoc').textContent='ditolak'},{enableHighAccuracy:true,maximumAge:5000});
+/* ---------- suara alarm kustom (dikirim ke HP lewat saluran, maks 200 KB) ---------- */
+$('#sndFile').onchange=function(){
+  var inp=this,f=inp.files&&inp.files[0];
+  sndData=null;$('#sndSend').disabled=true;
+  if(!f){$('#sndSt').textContent='';return}
+  if(f.size>SND_MAX){
+    $('#sndSt').textContent='File '+Math.round(f.size/1024)+' KB terlalu besar (maks 200 KB). Kompres atau potong dulu.';
+    inp.value='';return;
   }
-  if(navigator.getBattery){navigator.getBattery().then(function(b){bat=b;$('#dBat').textContent=Math.round(b.level*100)+'%';b.addEventListener('levelchange',push)})}
-  else{$('#dBat').textContent='n/a'}
-  clearInterval(tick);tick=setInterval(push,15000);
+  var r=new FileReader();
+  r.onload=function(){
+    sndData=String(r.result).split(',')[1]||'';sndName=f.name;
+    $('#sndSend').disabled=!sndData;
+    $('#sndSt').textContent=Math.round(f.size/1024)+' KB siap dikirim';
+  };
+  r.onerror=function(){$('#sndSt').textContent='Gagal membaca file'};
+  r.readAsDataURL(f);
 };
-function push(){send({t:'status',lat:pos?pos.latitude:null,lng:pos?pos.longitude:null,acc:pos?pos.accuracy:null,bat:bat?Math.round(bat.level*100):null,chg:bat?bat.charging:false,ts:Date.now()},true)}
-function cmd(d){
-  if(d.c==='locate')push();
-  if(d.c==='ring')ring();
-  if(d.c==='stop')stopRing();
-  if(d.c==='lock'){$('#lockMsg').textContent=d.msg||'';$('#lock').classList.add('show')}
-  if(d.c==='unlock')$('#lock').classList.remove('show');
-}
-function beep(f){if(!actx)return;var o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=f;g.gain.value=1;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.3)}
-function ring(){stopRing();var n=0;if(actx)actx.resume();$('#dStop').classList.remove('hide');
-  ringT=setInterval(function(){beep(n++%2?660:880);if(navigator.vibrate)navigator.vibrate(300)},400);ringOff=setTimeout(stopRing,300000)}
-function stopRing(){clearInterval(ringT);clearTimeout(ringOff);$('#dStop').classList.add('hide')}
-$('#dStop').onclick=stopRing;
-$('#unlBtn').onclick=function(){
-  if($('#unl').value===$('#code').value.trim()){$('#lock').classList.remove('show');$('#unl').value='';$('#unlErr').textContent=''}
-  else $('#unlErr').textContent='Kode salah';
+$('#sndSend').onclick=function(){
+  if(!sndData)return;
+  if(send({t:'cmd',c:'sound',name:sndName,data:sndData})){
+    pendingSnd=sndName;$('#sndSt').textContent='Dikirim, menunggu HP menyimpan…';
+    log('Suara "'+sndName+'" dikirim, menunggu HP','wn');
+    clearTimeout(sndTimer);
+    sndTimer=setTimeout(function(){
+      if(pendingSnd){note('HP belum mengonfirmasi suara. HP offline atau file terlalu besar untuk broker.','danger');$('#sndSt').textContent='Belum ada konfirmasi dari HP';pendingSnd=null}
+    },20000);
+  }
+};
+$('#sndReset').onclick=function(){
+  if(send({t:'cmd',c:'soundreset'})){pendingSnd=null;note('Perintah suara bawaan dikirim')}
 };
 
-/* start */
+/* ---------- mulai ---------- */
 initMap();
 log('LoelzSec Controller siap');
-if(($('#code').value||'').length>=8)connect('control',chip);else dlg.showModal();
+connect();
 })();
 </script>
 </body>
