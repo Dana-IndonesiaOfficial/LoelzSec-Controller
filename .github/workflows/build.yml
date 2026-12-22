@@ -710,6 +710,44 @@ jobs:
               }
           }
           EOF
+      - name: Perbaiki koneksi HP
+        run: |
+          python3 - <<'PY'
+          p = 'src/main/java/com/loelzsec/finder/App.kt'
+          s = open(p).read()
+          def ganti(a, b):
+              global s
+              assert s.count(a) == 1, a
+              s = s.replace(a, b)
+          ganti('import android.os.Looper\n', 'import android.os.Looper\nimport android.os.PowerManager\n')
+          ganti('private var ipAt = 0L\n', 'private var ipAt = 0L\nprivate var wake: PowerManager.WakeLock? = null\nprivate var offlineSejak = 0L\n')
+          ganti('if (!hasLoc()) { stopSelf(); return START_NOT_STICKY }\n', """if (!hasLoc()) { stopSelf(); return START_NOT_STICKY }
+          if (wake == null) wake = getSystemService(PowerManager::class.java)
+              .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "loelzsec:lacak").apply { acquire() }
+          """)
+          ganti('refreshIp(false); publish();', 'refreshIp(false); jaga(); publish();')
+          ganti('h.removeCallbacksAndMessages(null)\n', 'h.removeCallbacksAndMessages(null)\nwake?.let { if (it.isHeld) it.release() }\nwake = null\n')
+          ganti('private fun publish() {', """private fun jaga() {
+              val c = client ?: return
+              if (c.isConnected) { offlineSejak = 0L; return }
+              trackNb?.let {
+                  it.setContentText("Belum tersambung ke server")
+                  getSystemService(NotificationManager::class.java).notify(1, it.build())
+              }
+              val now = System.currentTimeMillis()
+              if (offlineSejak == 0L) { offlineSejak = now; return }
+              if (now - offlineSejak < 60000) return
+              offlineSejak = 0L
+              client = null
+              io.execute {
+                  try { c.disconnectForcibly(1000, 1000); c.close() } catch (e: Exception) { }
+                  connect()
+              }
+          }
+
+          private fun publish() {""")
+          open(p, 'w').write(s)
+          PY
       - name: Build APK
         run: gradle assembleDebug --no-daemon
       - name: Simpan APK
