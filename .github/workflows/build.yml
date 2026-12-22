@@ -513,6 +513,7 @@ jobs:
                           override fun deliveryComplete(t: IMqttDeliveryToken?) { }
                       })
                       c.connect(MqttConnectOptions().apply {
+                          serverURIs = arrayOf("ssl://broker.hivemq.com:8883", "wss://broker.hivemq.com:8884/mqtt")
                           isAutomaticReconnect = true
                           isCleanSession = true
                           keepAliveInterval = 30
