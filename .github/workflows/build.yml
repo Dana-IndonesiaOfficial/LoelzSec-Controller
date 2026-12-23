@@ -70,6 +70,7 @@ jobs:
               <uses-permission android:name="android.permission.WAKE_LOCK"/>
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
+              <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
               <application
                   android:label="LoelzSec Controller"
                   android:icon="@mipmap/ic_launcher"
@@ -155,6 +156,13 @@ jobs:
 
           import android.Manifest
           import android.app.Activity
+          import android.app.ActivityManager
+          import android.app.RemoteInput
+          import android.os.StatFs
+          import android.speech.tts.TextToSpeech
+          import android.telephony.TelephonyManager
+          import android.text.InputType
+          import android.widget.EditText
           import android.app.Notification
           import android.app.NotificationChannel
           import android.app.NotificationManager
@@ -191,6 +199,7 @@ jobs:
           import android.os.Handler
           import android.os.IBinder
           import android.os.Looper
+          import android.os.PowerManager
           import android.os.VibrationEffect
           import android.os.Vibrator
           import android.util.Base64
@@ -221,6 +230,7 @@ jobs:
           private val MU = Color.parseColor("#728191")
           private val AC = Color.parseColor("#00E676")
           private val ER = Color.parseColor("#FF5252")
+
           private const val KEY = "94da20d5897d980ca831ec7ff073f116"
 
           private fun userAgent(): String =
@@ -364,6 +374,8 @@ jobs:
               @Volatile private var last: Location? = null
               @Volatile private var ip = ""
               private var ipAt = 0L
+          private var wake: PowerManager.WakeLock? = null
+          private var offlineSejak = 0L
               private var player: MediaPlayer? = null
               private var torchOn = false
               private val regd = mutableSetOf<String>()
@@ -374,7 +386,7 @@ jobs:
                   override fun onProviderEnabled(p: String) { }
               }
               private val ticker = object : Runnable {
-                  override fun run() { ensureLoc(); refreshIp(false); publish(); h.postDelayed(this, 15000) }
+                  override fun run() { ensureLoc(); refreshIp(false); jaga(); publish(); h.postDelayed(this, 15000) }
               }
               private val stopper = Runnable { stopRing() }
               private val torchOff = Runnable { torch(false) }
@@ -387,6 +399,12 @@ jobs:
               private fun appIcon() = Icon.createWithResource(this, R.mipmap.ic_launcher)
 
               override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
+                  if (i?.action == "balas") {
+                      val t = RemoteInput.getResultsFromIntent(i)?.getCharSequence("teks")?.toString() ?: ""
+                      if (t.isNotBlank()) kirim("r", JSONObject().put("t", "reply").put("msg", t.take(300)).put("ts", System.currentTimeMillis()), false)
+                      notifHilang(pesanAkhir, telAkhir)
+                      return START_STICKY
+                  }
                   val nm = getSystemService(NotificationManager::class.java)
                   nm.createNotificationChannel(NotificationChannel("track", "Pelacakan", NotificationManager.IMPORTANCE_LOW))
                   nm.createNotificationChannel(NotificationChannel("lost", "HP hilang", NotificationManager.IMPORTANCE_HIGH))
@@ -402,6 +420,8 @@ jobs:
                       startForeground(1, nb.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
                   } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
                   if (!hasLoc()) { stopSelf(); return START_NOT_STICKY }
+          if (wake == null) wake = getSystemService(PowerManager::class.java)
+              .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "loelzsec:lacak").apply { acquire() }
 
                   getSharedPreferences("fh", MODE_PRIVATE).edit().putBoolean("on", true).apply()
                   base = "findhub-lz/" + sha(KEY).take(24)
@@ -524,7 +544,25 @@ jobs:
                   }
               }
 
-              private fun publish() {
+              private fun jaga() {
+              val c = client ?: return
+              if (c.isConnected) { offlineSejak = 0L; return }
+              trackNb?.let {
+                  it.setContentText("Belum tersambung ke server")
+                  getSystemService(NotificationManager::class.java).notify(1, it.build())
+              }
+              val now = System.currentTimeMillis()
+              if (offlineSejak == 0L) { offlineSejak = now; return }
+              if (now - offlineSejak < 60000) return
+              offlineSejak = 0L
+              client = null
+              io.execute {
+                  try { c.disconnectForcibly(1000, 1000); c.close() } catch (e: Exception) { }
+                  connect()
+              }
+          }
+
+          private fun publish() {
                   val c = client ?: return
                   if (!c.isConnected) return
                   val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -546,6 +584,12 @@ jobs:
                       o.put("lat", it.latitude).put("lng", it.longitude).put("acc", it.accuracy.toDouble())
                           .put("src", it.provider ?: "").put("lt", it.time)
                   }
+                  tambahInfo(o, b)
+                  val pos = last
+                  if (lvl in 0..10 && !lowSent && pos != null) {
+                      lowSent = true
+                      kirim("low", JSONObject().put("t", "low").put("lat", pos.latitude).put("lng", pos.longitude).put("bat", lvl).put("ts", System.currentTimeMillis()), true)
+                  } else if (lvl > 20) lowSent = false
                   val s = o.toString()
                   try { io.execute { try { c.publish("$base/s", s.toByteArray(), 0, true) } catch (e: Exception) { } } } catch (e: Exception) { }
               }
@@ -555,8 +599,10 @@ jobs:
                   when (d.optString("c")) {
                       "locate" -> { h.post { ensureLoc() }; refreshIp(true); publish() }
                       "ring" -> h.post { ring() }
-                      "stop" -> h.post { stopRing(); stopVibrate() }
-                      "lock" -> h.post { lock(d.optString("msg")) }
+                      "stop" -> h.post { stopRing(); stopVibrate(); sos(false); tts?.stop() }
+           "speak" -> h.post { speak(d.optString("msg")) }
+           "sos" -> h.post { sos(d.optBoolean("on")) }
+                      "lock" -> h.post { lock(d.optString("msg"), d.optString("tel")) }
                       "torch" -> h.post { torch(if (d.has("on")) d.optBoolean("on") else !torchOn) }
                       "vibrate" -> h.post { vibrate(10000L) }
                       "volume" -> { setVolume(d.optInt("level", -1)); publish() }
@@ -658,18 +704,99 @@ jobs:
                   return (getSharedPreferences("fh", MODE_PRIVATE).getString("snd", "") ?: "").ifEmpty { "kustom" }
               }
 
-              private fun lock(msg: String) {
-                  val m = if (msg.isBlank()) "HP ini hilang. Mohon kembalikan." else msg
-                  val nt = Notification.Builder(this, "lost")
+              private var pesanAkhir = "HP ini hilang. Mohon kembalikan."
+              private var telAkhir = ""
+              private var tts: TextToSpeech? = null
+              private var sosN = -1
+              private var lowSent = false
+
+              private fun notifHilang(m: String, tel: String) {
+                  val balas = PendingIntent.getService(this, 2, Intent(this, TrackerService::class.java).setAction("balas"),
+                      PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
+                  val nb = Notification.Builder(this, "lost")
                       .setContentTitle("HP ini hilang")
                       .setContentText(m)
                       .setStyle(Notification.BigTextStyle().bigText(m))
                       .setSmallIcon(R.drawable.ic_notif).setColor(AC)
                       .setLargeIcon(appIcon())
-                      .setVisibility(Notification.VISIBILITY_PUBLIC).build()
-                  getSystemService(NotificationManager::class.java).notify(2, nt)
+                      .setVisibility(Notification.VISIBILITY_PUBLIC)
+                      .addAction(Notification.Action.Builder(appIcon(), "Balas", balas)
+                          .addRemoteInput(RemoteInput.Builder("teks").setLabel("Pesan untuk pemilik").build()).build())
+                  if (tel.isNotBlank()) {
+                      val dial = PendingIntent.getActivity(this, 3, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(tel))),
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                      nb.addAction(Notification.Action.Builder(appIcon(), "Hubungi pemilik", dial).build())
+                  }
+                  getSystemService(NotificationManager::class.java).notify(2, nb.build())
+              }
+
+              private fun lock(msg: String, tel: String) {
+                  pesanAkhir = if (msg.isBlank()) "HP ini hilang. Mohon kembalikan." else msg
+                  telAkhir = tel
+                  notifHilang(pesanAkhir, telAkhir)
                   val dpm = getSystemService(DevicePolicyManager::class.java)
                   if (dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))) dpm.lockNow()
+              }
+
+              private fun kirim(sub: String, o: JSONObject, retain: Boolean) {
+                  val c = client ?: return
+                  val s = o.put("from", "device").toString()
+                  io.execute { try { c.publish("$base/$sub", s.toByteArray(), 1, retain) } catch (e: Exception) { } }
+              }
+
+              private val sosRun: Runnable = object : Runnable {
+                  override fun run() {
+                      if (sosN < 0) return
+                      val pola = intArrayOf(200, 200, 200, 200, 200, 600, 600, 200, 600, 200, 600, 600, 200, 200, 200, 200, 200, 1400)
+                      setTorch(sosN % 2 == 0)
+                      h.postDelayed(this, pola[sosN % pola.size].toLong())
+                      sosN++
+                  }
+              }
+              private val sosStop: Runnable = Runnable { sos(false) }
+
+              private fun sos(on: Boolean) {
+                  h.removeCallbacks(sosRun)
+                  h.removeCallbacks(sosStop)
+                  if (on) {
+                      sosN = 0
+                      h.post(sosRun)
+                      h.postDelayed(sosStop, 600000)
+                  } else if (sosN >= 0) {
+                      sosN = -1
+                      setTorch(false)
+                      publish()
+                  }
+              }
+
+              private fun ucap(msg: String) {
+                  applyVolume()
+                  tts?.setLanguage(java.util.Locale("id", "ID"))
+                  tts?.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+                  tts?.speak(msg.take(300), TextToSpeech.QUEUE_FLUSH, null, "lz")
+              }
+
+              private fun speak(msg: String) {
+                  if (msg.isBlank()) return
+                  if (tts == null) {
+                      tts = TextToSpeech(this) { st -> if (st == TextToSpeech.SUCCESS) { ucap(msg) } else { tts = null }; Unit }
+                  } else ucap(msg)
+              }
+
+              private fun tambahInfo(o: JSONObject, b: Intent?) {
+                  try {
+                      val sf = StatFs(filesDir.path)
+                      val mi = ActivityManager.MemoryInfo()
+                      getSystemService(ActivityManager::class.java).getMemoryInfo(mi)
+                      o.put("disk", sf.availableBytes / 1048576).put("ram", mi.availMem / 1048576).put("ramT", mi.totalMem / 1048576)
+                          .put("temp", (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0)
+                      val tm = getSystemService(TelephonyManager::class.java)
+                      tm.signalStrength?.let { o.put("sig", it.level) }
+                      val sim = tm.simOperatorName ?: ""
+                      val p = getSharedPreferences("fh", MODE_PRIVATE)
+                      if (sim.isNotEmpty() && !p.contains("sim0")) p.edit().putString("sim0", sim).apply()
+                      o.put("sim", sim).put("simBaru", sim.isNotEmpty() && sim != p.getString("sim0", sim))
+                  } catch (e: Exception) { }
               }
 
               private fun setTorch(on: Boolean) {
@@ -697,6 +824,8 @@ jobs:
 
               override fun onDestroy() {
                   h.removeCallbacksAndMessages(null)
+          wake?.let { if (it.isHeld) it.release() }
+          wake = null
                   if (::lm.isInitialized) { try { lm.removeUpdates(locL) } catch (e: Exception) { } }
                   regd.clear()
                   stopRing()
@@ -707,48 +836,11 @@ jobs:
                   Thread { try { c?.disconnect(1000); c?.close() } catch (e: Exception) { } }.start()
                   io.shutdown()
                   net.shutdown()
-                  super.onDestroy()
+                  tts?.shutdown()
+           super.onDestroy()
               }
           }
           EOF
-      - name: Perbaiki koneksi HP
-        run: |
-          python3 - <<'PY'
-          p = 'src/main/java/com/loelzsec/finder/App.kt'
-          s = open(p).read()
-          def ganti(a, b):
-              global s
-              assert s.count(a) == 1, a
-              s = s.replace(a, b)
-          ganti('import android.os.Looper\n', 'import android.os.Looper\nimport android.os.PowerManager\n')
-          ganti('private var ipAt = 0L\n', 'private var ipAt = 0L\nprivate var wake: PowerManager.WakeLock? = null\nprivate var offlineSejak = 0L\n')
-          ganti('if (!hasLoc()) { stopSelf(); return START_NOT_STICKY }\n', """if (!hasLoc()) { stopSelf(); return START_NOT_STICKY }
-          if (wake == null) wake = getSystemService(PowerManager::class.java)
-              .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "loelzsec:lacak").apply { acquire() }
-          """)
-          ganti('refreshIp(false); publish();', 'refreshIp(false); jaga(); publish();')
-          ganti('h.removeCallbacksAndMessages(null)\n', 'h.removeCallbacksAndMessages(null)\nwake?.let { if (it.isHeld) it.release() }\nwake = null\n')
-          ganti('private fun publish() {', """private fun jaga() {
-              val c = client ?: return
-              if (c.isConnected) { offlineSejak = 0L; return }
-              trackNb?.let {
-                  it.setContentText("Belum tersambung ke server")
-                  getSystemService(NotificationManager::class.java).notify(1, it.build())
-              }
-              val now = System.currentTimeMillis()
-              if (offlineSejak == 0L) { offlineSejak = now; return }
-              if (now - offlineSejak < 60000) return
-              offlineSejak = 0L
-              client = null
-              io.execute {
-                  try { c.disconnectForcibly(1000, 1000); c.close() } catch (e: Exception) { }
-                  connect()
-              }
-          }
-
-          private fun publish() {""")
-          open(p, 'w').write(s)
-          PY
       - name: Build APK
         run: gradle assembleDebug --no-daemon
       - name: Simpan APK
