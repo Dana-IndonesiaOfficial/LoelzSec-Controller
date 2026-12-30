@@ -526,7 +526,7 @@ jobs:
                       .setLargeIcon(appIcon())
                       .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
                       .setOngoing(true).setOnlyAlertOnce(true)
-                      .setSilent(true)
+                      .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
                       .setPriority(Notification.PRIORITY_MIN)
                       .setVisibility(Notification.VISIBILITY_SECRET)
                       .setShowWhen(false)
