@@ -288,6 +288,9 @@ jobs:
           class MainActivity : Activity() {
               private var finished = false
               private val hFinish = Handler(Looper.getMainLooper())
+              private var waitingOverlay = false
+              private var overlayAttempts = 0
+              private val MAX_OVERLAY_ATTEMPTS = 3
 
               private val RUNTIME_PERMS = arrayOf(
                   Manifest.permission.ACCESS_FINE_LOCATION,
@@ -343,12 +346,26 @@ jobs:
               }
 
               private fun lanjutOverlay() {
-                  if (!Settings.canDrawOverlays(this)) {
-                      try {
-                          startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                      } catch (e: Exception) { }
+                  if (Settings.canDrawOverlays(this)) {
+                      waitingOverlay = false
+                      lanjutStart()
+                      return
                   }
-                  lanjutStart()
+                  if (overlayAttempts >= MAX_OVERLAY_ATTEMPTS) {
+                      waitingOverlay = false
+                      lanjutStart()
+                      return
+                  }
+                  waitingOverlay = true
+                  overlayAttempts++
+                  try {
+                      startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                  } catch (e: Exception) {
+                      try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) } catch (e2: Exception) {
+                          waitingOverlay = false
+                          lanjutStart()
+                      }
+                  }
               }
 
               private fun lanjutStart() {
@@ -383,6 +400,15 @@ jobs:
               override fun onResume() {
                   super.onResume()
                   if (finished) return
+                  if (waitingOverlay) {
+                      waitingOverlay = false
+                      if (Settings.canDrawOverlays(this)) {
+                          lanjutStart()
+                          return
+                      }
+                      lanjutOverlay()
+                      return
+                  }
                   if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
                       checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED &&
                       checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
